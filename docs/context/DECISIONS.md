@@ -215,3 +215,12 @@
   concentric corners (inner radius = outer radius − the padding between them).
 - Consequence: corner clipping uses a path, a little more work than a plain rounded rectangle; it
   falls back to a normal round corner when a box is too small for the full curve.
+
+## DEC-028 — Android 16 with the smallest tool upgrade, portrait lock kept
+- Date: 2026-12-24 · Status: Active
+- Decision: target SDK 36 on Android Gradle plugin 8.13.2, the last 8.x, instead of 9.x. Kotlin and
+  the libraries stay as they are, because their upgrade needs a phone to check (ISSUE-023). On
+  screens 600 dp and wider, Android 16 ignores `screenOrientation`; the app opts out with
+  `PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY`, since the layouts are only designed for portrait.
+- Consequence: the opt-out stops working when the app targets Android 17 (SDK 37), so landscape
+  and tablet layouts have to be handled before then (ISSUE-027).

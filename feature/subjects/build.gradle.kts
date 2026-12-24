@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.attendo.feature.subjects"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 26

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 — v0.38.0 Targets Android 16
+- Compiles against and targets Android 16 (SDK 36), which Google Play requires for new apps.
+- Build tools: Android Gradle plugin 8.5.2 → 8.13.2, Gradle 8.9 → 8.13. Kotlin, Compose and the
+  other libraries are unchanged, so nothing else about the app should differ.
+- Tablets and foldables keep the portrait lock, which Android 16 would otherwise ignore. DEC-028.
+
 ## 2026-11-15 — v0.37.0 Original corners back, with Apple's continuous curve
 - The single app-wide corner radius from v0.35.0 is gone. Every box has its original radius again,
   restored line by line from v0.34.0, and v0.36.0's mix-ups are fixed too (some cards had turned

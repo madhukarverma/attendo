@@ -56,7 +56,7 @@ val releaseKey: Properties? = rootProject.file("keystore.properties").takeIf { i
 
 android {
     namespace = "com.attendo.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.attendo.app"
@@ -65,9 +65,9 @@ android {
         buildConfigField("String", "FIREBASE_API_KEY", firebaseValue("apiKey"))
         buildConfigField("String", "FIREBASE_WEB_CLIENT_ID", firebaseValue("webClientId"))
         minSdk = 26
-        targetSdk = 35
-        versionCode = 39
-        versionName = "0.37.0"
+        targetSdk = 36
+        versionCode = 40
+        versionName = "0.38.0"
     }
 
     signingConfigs {

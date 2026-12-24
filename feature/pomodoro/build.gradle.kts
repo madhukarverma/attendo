@@ -6,7 +6,7 @@
 
 android {
     namespace = "com.attendo.feature.pomodoro"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 26
