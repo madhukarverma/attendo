@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -115,8 +116,9 @@ fun FriendsScreen(social: SocialService, onOpenStudent: (uid: String) -> Unit, o
                 when {
                     !state.configured -> item { NotSetUp() }
                     !state.loaded -> item { Box(Modifier.fillMaxWidth().padding(Space.L), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = AttendoColors.Green) } }
-                    me == null -> item {
-                        SignInCard(state) { activity?.let { a -> scope.launch { social.signIn(a) } } }
+                    me == null -> {
+                        item { SignInCard(state) { activity?.let { a -> scope.launch { social.signIn(a) } } } }
+                        status(state)
                     }
                     else -> {
                         item {
@@ -127,6 +129,7 @@ fun FriendsScreen(social: SocialService, onOpenStudent: (uid: String) -> Unit, o
                                 onDelete = { confirmDelete = true },
                             )
                         }
+                        status(state)
                         item { SharingCard(state, social::setShareAttendance, social::setShareGrades) }
                         item {
                             SearchField(query, searching) { query = it }
@@ -179,16 +182,6 @@ fun FriendsScreen(social: SocialService, onOpenStudent: (uid: String) -> Unit, o
                         }
                     }
                 }
-                state.message?.let { msg ->
-                    item {
-                        Text(
-                            msg,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (state.isError) AttendoColors.Pink else AttendoColors.Muted,
-                            modifier = Modifier.padding(top = Space.XXS),
-                        )
-                    }
-                }
                 item { Spacer(Modifier.height(Space.XL)) }
             }
         }
@@ -197,12 +190,12 @@ fun FriendsScreen(social: SocialService, onOpenStudent: (uid: String) -> Unit, o
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete your account?") },
+            title = { Text("Delete your Attendo account?") },
             text = {
                 Text(
-                    "Your Friends profile, friend list, requests, anything you share and your sign-in account " +
-                        "are deleted for good. Google will ask you to confirm it's you. Nothing on this phone " +
-                        "is deleted, and neither is your Google account or its backup.",
+                    "Your profile, friend list, requests and everything you share are deleted for good. Google " +
+                        "asks you to confirm first. Your data on this phone, your Google account and your " +
+                        "Google backup stay as they are.",
                 )
             },
             confirmButton = {
@@ -212,6 +205,19 @@ fun FriendsScreen(social: SocialService, onOpenStudent: (uid: String) -> Unit, o
                 }) { Text("Delete", color = AttendoColors.Pink) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Keep") } },
+        )
+    }
+}
+
+/** What just happened. Right under the account card, so a failed deletion can't go unseen below the friend list. */
+private fun LazyListScope.status(state: SocialState) {
+    val message = state.message ?: return
+    item {
+        Text(
+            message,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (state.isError) AttendoColors.Pink else AttendoColors.Muted,
+            modifier = Modifier.padding(top = Space.XXS),
         )
     }
 }
