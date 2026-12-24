@@ -20,6 +20,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -27,6 +28,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -85,7 +87,7 @@ class SocialService(
     private var listeners: Job? = null
     private var lastPublished: Map<String, Any?> = emptyMap()
 
-    /** Held while publishing shared documents, and while deleting the profile (so nothing is re-published). */
+    /** Held while publishing shared documents, and while deleting the account (so nothing is re-published). */
     private val publishLock = Mutex()
     @Volatile private var deleting = false
 
@@ -111,22 +113,27 @@ class SocialService(
 
     /** Shows Google's account picker (Credential Manager) and signs in to Firebase with it. */
     suspend fun signIn(activity: Activity) {
-        val cfg = config?.takeIf { it.isComplete } ?: return fail(AppException(ErrorCode.FRIENDS_NOT_SET_UP))
         val firebaseAuth = auth ?: return fail(AppException(ErrorCode.FRIENDS_NOT_SET_UP))
         working("Signing in…")
         runCatching {
-            val request = GetCredentialRequest.Builder()
-                .addCredentialOption(GetSignInWithGoogleOption.Builder(cfg.webClientId).build())
-                .build()
-            val credential = CredentialManager.create(activity).getCredential(activity, request).credential
-            if (credential !is CustomCredential || credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                throw AppException(ErrorCode.FRIENDS_SIGN_IN_FAILED, "Google didn't return an account")
-            }
-            val google = GoogleIdTokenCredential.createFrom(credential.data)
+            val google = googleAccount(activity) ?: throw AppException(ErrorCode.FRIENDS_NOT_SET_UP)
             val user = firebaseAuth.signInWithCredential(GoogleAuthProvider.getCredential(google.idToken, null)).await().user
                 ?: throw AppException(ErrorCode.FRIENDS_SIGN_IN_FAILED, "Firebase returned no account")
             onSignedIn(user.uid, google.displayName)
         }.onSuccess { done("Signed in. Find classmates by name or friend code.") }.onFailure(::fail)
+    }
+
+    /** The Google account picked in Google's account picker, or null when the build has no Firebase settings. */
+    private suspend fun googleAccount(activity: Activity): GoogleIdTokenCredential? {
+        val cfg = config?.takeIf { it.isComplete } ?: return null
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(GetSignInWithGoogleOption.Builder(cfg.webClientId).build())
+            .build()
+        val credential = CredentialManager.create(activity).getCredential(activity, request).credential
+        if (credential !is CustomCredential || credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            throw AppException(ErrorCode.FRIENDS_SIGN_IN_FAILED, "Google didn't return an account")
+        }
+        return GoogleIdTokenCredential.createFrom(credential.data)
     }
 
     fun signOut(activity: Activity) {
@@ -147,51 +154,69 @@ class SocialService(
     }
 
     /**
-     * Removes this student from Friends: what they share, both sides of every friendship, pending
-     * requests and finally the public profile (so nobody can find them any more), then signs out.
-     * Nothing on the phone is touched; signing in again later creates a fresh profile.
+     * Deletes the student's account: what they share, both sides of every friendship, pending
+     * requests, the public profile and finally the Firebase sign-in account itself.
+     * Google's account picker comes first: Firebase only deletes an account that signed in within
+     * the last few minutes, and finding that out after the data is gone would leave half an account.
+     * Nothing on the phone is touched; signing in again later creates a new, empty account.
+     * The web page does the same (firebase/hosting/public/delete-account/), so change both together.
      */
-    fun deleteProfile(activity: Activity) {
+    fun deleteAccount(activity: Activity) {
         val me = _state.value.me ?: return
         val store = db ?: return
+        val user = auth?.currentUser ?: return fail(AppException(ErrorCode.FRIENDS_SIGN_IN_FIRST))
+        if (_state.value.busy) return
+        working("Confirm with Google that it's you…")
         scope.launch {
+            runCatching {
+                val google = googleAccount(activity) ?: throw AppException(ErrorCode.FRIENDS_NOT_SET_UP)
+                user.reauthenticate(GoogleAuthProvider.getCredential(google.idToken, null)).await()
+            }.onFailure { e ->
+                if (e is GetCredentialCancellationException) done("Nothing was deleted.") else fail(e)
+                return@launch
+            }
+
             deleting = true
             listeners?.cancel()
-            working("Deleting your friends profile…")
-            val result = publishLock.withLock {
-                runCatching {
-                    val mine = store.collection(USERS).document(me.uid)
-                    val friendIds = mine.collection(FRIENDS).get().await().documents.map { it.id }
-                    val requests = store.collection(REQUESTS).whereEqualTo("from", me.uid).get().await().documents +
-                        store.collection(REQUESTS).whereEqualTo("to", me.uid).get().await().documents
-                    val refs = buildList {
-                        add(mine.collection(SHARED).document(ATTENDANCE))
-                        add(mine.collection(SHARED).document(GRADES_DOC))
-                        friendIds.forEach { id ->
-                            add(store.collection(USERS).document(id).collection(FRIENDS).document(me.uid))
-                            add(mine.collection(FRIENDS).document(id))
-                        }
-                        requests.forEach { add(it.reference) }
-                    }
-                    refs.chunked(BATCH_LIMIT).forEach { chunk ->
-                        val batch = store.batch()
-                        chunk.forEach { batch.delete(it) }
-                        batch.commit().await()
-                    }
-                    // Last: the profile is what makes a student findable.
-                    mine.delete().await()
-                }
+            working("Deleting your account…")
+            publishLock.withLock { runCatching { deleteFriendsData(store, me.uid) } }.onFailure { e ->
+                deleting = false
+                listen(me.uid)
+                fail(e)
+                return@launch
             }
-            result
-                .onSuccess {
-                    signOutNow(activity, "Your friends profile is deleted and you're signed out. Nothing on this phone was changed.")
-                }
-                .onFailure { e ->
-                    listen(me.uid)
-                    fail(e)
-                }
+            // From here on nothing may be published again, so [deleting] stays on if this fails.
+            runCatching { user.delete().await() }.onFailure { e ->
+                fail(AppException(ErrorCode.FRIENDS_ACCOUNT_LEFT, e.message ?: e.javaClass.simpleName))
+                return@launch
+            }
+            signOutNow(activity, "Your account is deleted. Nothing on this phone was changed.")
             deleting = false
         }
+    }
+
+    /** Everything the server holds about [uid]. Reads skip the phone's cache, which may be out of date. */
+    private suspend fun deleteFriendsData(store: FirebaseFirestore, uid: String) {
+        val mine = store.collection(USERS).document(uid)
+        val friendIds = mine.collection(FRIENDS).get(Source.SERVER).await().documents.map { it.id }
+        val requests = store.collection(REQUESTS).whereEqualTo("from", uid).get(Source.SERVER).await().documents +
+            store.collection(REQUESTS).whereEqualTo("to", uid).get(Source.SERVER).await().documents
+        val refs = buildList {
+            add(mine.collection(SHARED).document(ATTENDANCE))
+            add(mine.collection(SHARED).document(GRADES_DOC))
+            friendIds.forEach { id ->
+                add(store.collection(USERS).document(id).collection(FRIENDS).document(uid))
+                add(mine.collection(FRIENDS).document(id))
+            }
+            requests.forEach { add(it.reference) }
+        }
+        refs.chunked(BATCH_LIMIT).forEach { chunk ->
+            val batch = store.batch()
+            chunk.forEach { batch.delete(it) }
+            batch.commit().await()
+        }
+        // Last: the profile is what makes a student findable.
+        mine.delete().await()
     }
 
     /** Creates or refreshes the student's public profile, then follows friends and requests. */
@@ -450,6 +475,10 @@ class SocialService(
             FirebaseFirestoreException.Code.PERMISSION_DENIED -> ErrorCode.FRIENDS_NOT_ALLOWED.message()
             FirebaseFirestoreException.Code.UNAVAILABLE -> ErrorCode.FRIENDS_UNAVAILABLE.message()
             else -> ErrorCode.FRIENDS_UNEXPECTED.message(e.code.name.lowercase().replace('_', ' '))
+        }
+        is FirebaseAuthException -> when (e.errorCode) {
+            "ERROR_USER_MISMATCH" -> ErrorCode.FRIENDS_WRONG_ACCOUNT.message()
+            else -> ErrorCode.FRIENDS_SIGN_IN_FAILED.message(e.message ?: e.errorCode)
         }
         is AppException -> e.message.orEmpty()
         else -> ErrorCode.FRIENDS_UNEXPECTED.message(e.message ?: e.javaClass.simpleName)

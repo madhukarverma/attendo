@@ -66,8 +66,8 @@ android {
         buildConfigField("String", "FIREBASE_WEB_CLIENT_ID", firebaseValue("webClientId"))
         minSdk = 26
         targetSdk = 36
-        versionCode = 40
-        versionName = "0.38.0"
+        versionCode = 41
+        versionName = "0.39.0"
     }
 
     signingConfigs {

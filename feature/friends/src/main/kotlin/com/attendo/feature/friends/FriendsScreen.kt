@@ -197,17 +197,18 @@ fun FriendsScreen(social: SocialService, onOpenStudent: (uid: String) -> Unit, o
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete your friends profile?") },
+            title = { Text("Delete your account?") },
             text = {
                 Text(
-                    "Classmates won't be able to find you any more. Your friend list, requests and anything " +
-                        "you share are removed, and you're signed out. Nothing on this phone is deleted.",
+                    "Your Friends profile, friend list, requests, anything you share and your sign-in account " +
+                        "are deleted for good. Google will ask you to confirm it's you. Nothing on this phone " +
+                        "is deleted, and neither is your Google account or its backup.",
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    activity?.let(social::deleteProfile)
+                    activity?.let(social::deleteAccount)
                 }) { Text("Delete", color = AttendoColors.Pink) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Keep") } },
@@ -269,7 +270,7 @@ private fun ProfileCard(me: StudentProfile, state: SocialState, onSignOut: () ->
             Text("${state.friends.size} friend${if (state.friends.size == 1) "" else "s"}", style = MaterialTheme.typography.labelLarge, color = AttendoColors.OnHero)
         }
         Row(Modifier.align(Alignment.End)) {
-            TextButton(onClick = onDelete, enabled = !state.busy) { Text("Delete profile", color = AttendoColors.Muted) }
+            TextButton(onClick = onDelete, enabled = !state.busy) { Text("Delete account", color = AttendoColors.Muted) }
             TextButton(onClick = onSignOut, enabled = !state.busy) { Text("Sign out", color = AttendoColors.Pink) }
         }
     }

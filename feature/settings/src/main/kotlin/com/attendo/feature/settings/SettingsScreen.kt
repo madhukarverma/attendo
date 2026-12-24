@@ -225,7 +225,7 @@ fun SettingsScreen(
 
                 if (onOpenFriends != null) {
                     SectionTitle("Friends")
-                    NavigationRow(Icons.Filled.Person, "Friends", "Who your friends are and what they can see", onOpenFriends)
+                    NavigationRow(Icons.Filled.Person, "Friends", "Your friends, what they can see, and deleting your account", onOpenFriends)
                 }
 
                 if (onOpenFeedback != null) {

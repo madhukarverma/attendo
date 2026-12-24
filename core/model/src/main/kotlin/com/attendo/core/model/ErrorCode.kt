@@ -36,6 +36,8 @@ enum class ErrorCode(val code: String, val text: String) {
     FRIENDS_UNAVAILABLE("FR-406", "The Friends server can't be reached. Check your connection."),
     FRIENDS_STUDENT_GONE("FR-407", "This student isn't on Attendo any more."),
     FRIENDS_SIGN_IN_FIRST("FR-408", "Sign in to Friends first."),
+    FRIENDS_WRONG_ACCOUNT("FR-409", "That's a different Google account. Pick the one you use for Friends. Nothing was deleted."),
+    FRIENDS_ACCOUNT_LEFT("FR-410", "Your Friends data is deleted, but your sign-in account isn't yet. Tap Delete account again. (%s)"),
     FRIENDS_UNEXPECTED("FR-499", "Friends server error: %s"),
 
     // Feedback

@@ -47,6 +47,8 @@ When you add or change a code, add its row here in the same change.
 | `FR-406` | The Friends server can't be reached. Check your connection. | Check the connection and try again later. |
 | `FR-407` | This student isn't on Attendo any more. | Nothing to do; they deleted their Friends profile. |
 | `FR-408` | Sign in to Friends first. | Sign in on the Friends screen first. |
+| `FR-409` | That's a different Google account. Pick the one you use for Friends. Nothing was deleted. | Tap Delete account again and pick the account you signed in to Friends with. |
+| `FR-410` | Your Friends data is deleted, but your sign-in account isn't yet. Tap Delete account again. (%s) | Tap Delete account again, or use the web page (docs/ACCOUNT_DELETION.md). |
 | `FR-499` | Friends server error: %s | Try again. If it repeats, send feedback with the code. |
 
 ## Feedback (FB)
