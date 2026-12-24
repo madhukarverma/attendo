@@ -15,6 +15,7 @@ with `./gradlew :core:model:test --rerun :core:data:test --rerun` (JDK 17, Windo
 | Firestore rules and the web page's deletion (`firebase/test/`, v0.39.0) | **42 / 42 passed** on the local emulator |
 | Unit tests added in v0.35.0 | `FeedbackTest` (6): validation, email check, error-code format, unique codes |
 | v0.38.0 (Android 16, 2026-12-24) | **76 / 76** unit tests passed; release build passed; `:app:lintRelease` 0 errors (JDK 21, Linux) |
+| v0.39.0 (Delete account, 2026-12-25) | **76 / 76** unit tests passed; release build passed; Lint 0 errors in `:app`, `:core:social` and `:feature:friends` (JDK 21, Linux) |
 | Run on a phone or emulator | **Never** — no device testing has been done |
 
 Run them yourself:
