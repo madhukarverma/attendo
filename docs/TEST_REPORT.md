@@ -12,7 +12,7 @@ with `./gradlew :core:model:test --rerun :core:data:test --rerun` (JDK 17, Windo
 | Test time | 1.1 s |
 | Release build (R8 + resource shrinking) | Passed |
 | Android Lint (v0.33: the 9 changed Android modules) | 0 errors, 0 new warnings |
-| Firestore rules (`firebase/test/`, v0.35.0) | **39 / 39 passed** on the local emulator |
+| Firestore rules and the web page's deletion (`firebase/test/`, v0.39.0) | **42 / 42 passed** on the local emulator |
 | Unit tests added in v0.35.0 | `FeedbackTest` (6): validation, email check, error-code format, unique codes |
 | v0.38.0 (Android 16, 2026-12-24) | **76 / 76** unit tests passed; release build passed; `:app:lintRelease` 0 errors (JDK 21, Linux) |
 | Run on a phone or emulator | **Never** — no device testing has been done |
@@ -26,8 +26,8 @@ Run them yourself:
 Results land in `core/*/build/test-results/test/` (XML) and `core/*/build/reports/tests/` (HTML).
 
 The Firestore rules have their own suite: from `firebase/test/`, `npm install` then `npm test`
-(Node and Java 11+). 16 tests check that every read and write the app makes is allowed, and 23
-check that attacks are refused.
+(Node and Java 11+). 16 tests check that every read and write the app makes is allowed, 23 check that
+attacks are refused, and 3 run the web page's deletion code and check that nothing is left behind.
 
 ## Automated unit tests
 
@@ -236,7 +236,13 @@ check that attacks are refused.
 
 - **No device or emulator runs.** Every screen, animation, theme, gesture (Tinder swipes, board drag and drop), the launch screen and the custom animation clock are checked only by compiling and Lint.
 - **No UI or instrumented tests**, and no tests for the 16 modules outside `core:model` / `core:data` (ViewModels, `core:backup`, `core:social`, `app`).
-- **Not exercised against real services:** Google sign-in, Google Drive backup/restore, Firebase Auth, Firestore reads/writes and the Firestore security rules (no emulator run), including v0.32's search limit, friend-code check and **Delete profile**.
+- **Not exercised against real services:** Google sign-in, Google Drive backup/restore, Firebase Auth, Firestore reads/writes and the Firestore security rules (no emulator run), including v0.32's search limit and friend-code check.
+- **Account deletion (v0.39.0)** was tried once against local copies of Firebase Auth and Firestore, with a
+  stand-in for Google's sign-in window, and isn't in `./gradlew test`. In the app: a full deletion, the
+  wrong Google account, cancelling, a failed last step, and a phone still signed in after a deletion on
+  the web. On the web page, in Chromium: a full deletion, an account that doesn't exist, cancelling, a
+  blocked sign-in window, a sign-in that ran out, a lost connection and a failed last step. Real Google
+  sign-in, on a phone and on the web, is still to be tried.
 - **Storage-problem toasts** are covered by unit tests only; how they look on a phone isn't checked.
 - **v0.33 motion and materials** compile and pass lint, but the card swipe feel, the frosted-glass blur (and its cost on slow phones), the scroll-edge fade and the haptics have not been seen or felt on a device.
 - **Not verified on hardware:** reminder notifications and exact alarms (Doze, OEM battery savers, reboot), notification permission prompts, the high-refresh-rate request.

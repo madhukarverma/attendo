@@ -17,7 +17,8 @@ calendar and friends. All data is CSV. Private repo `madhukarverma/attendo`, bra
 | `feature/` | One module per screen, 13 in all. See `feature/CLAUDE.md` | changing a screen |
 | `firebase/firestore.rules` | Server-side privacy rules for friends | changing who sees what (re-publish in the Firebase console) |
 | `docs/ERROR_CODES.md` | Every error code the app shows (`ST-`, `IM-`, `BK-`, `FR-`, `FB-`) and what to do | a user quotes a code, adding an error |
-| `firebase/test/` | Tests for those rules on the local Firestore emulator (`npm install`, `npm test`; Node + Java) | after any rules change, before publishing |
+| `firebase/hosting/` | The web page for deleting an account (`public/delete-account/`) and its Firebase Hosting settings | changing or publishing the page (`docs/ACCOUNT_DELETION.md`) |
+| `firebase/test/` | Tests for those rules and the web page's deletion, on the local Firestore emulator (`npm install`, `npm test`; Node + Java) | after any change to either, before publishing |
 | `docs/` | Setup guides, security notes, test report, flowcharts, project memory. See `docs/CLAUDE.md` | setup, history, decisions, recording a feature |
 | `gradle/libs.versions.toml` | Every library and plugin version | adding or updating a library |
 | `settings.gradle.kts` | Module list | adding a module |
@@ -84,7 +85,8 @@ and `core/model/src/test/…/X.kt` is the same path under `src/test`.
 10. **Change reminders:** `feature/tasks/…/TodoScreen.kt` → `app/…/reminders/ReminderScheduler.kt`,
    `ReminderReceiver.kt`, `ReminderNotifications.kt` → `app/src/main/AndroidManifest.xml`.
 11. **Change friends:** `core/social/…/SocialService.kt` → `firebase/firestore.rules` → `firebase/test/rules.test.mjs`
-    (`npm test`) → `feature/friends/…/FriendsScreen.kt`, `StudentScreen.kt`.
+    (`npm test`) → `feature/friends/…/FriendsScreen.kt`, `StudentScreen.kt`. Anything new it stores must also
+    be deleted with the account (`docs/ACCOUNT_DELETION.md`, last section).
 12. **Change the Google backup:** `core/backup/…/GoogleDriveBackup.kt` → `feature/settings/…/GoogleBackupSection.kt`.
 13. **Read or change feedback:** `docs/FEEDBACK.md` (where to read it) → `feature/feedback/…/FeedbackScreen.kt`
     → `core/social/…/FirestoreFeedbackSender.kt` → `validFeedback` in `firebase/firestore.rules` → `firebase/test/rules.test.mjs`.

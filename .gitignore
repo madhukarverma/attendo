@@ -23,3 +23,6 @@ keystore.properties
 # Firestore rules tests (firebase/test): npm packages and emulator logs
 node_modules/
 *-debug.log
+
+# Cache left by publishing the web page (firebase/hosting)
+.firebase/

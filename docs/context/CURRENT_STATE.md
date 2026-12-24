@@ -1,5 +1,11 @@
 # Current State
 
+## Update 2026-12-25 (v0.39.0)
+Deleting an account now removes the sign-in account too, and the web page Google Play asks for is built
+but not published yet (ISSUE-028). Both were tried against local copies of Firebase, not with real
+Google sign-in and not on a phone. What's left before publishing is in `docs/PUBLISHING_PLAN.md`; next is
+block and report in Friends.
+
 ## Update 2026-12-24 (v0.38.0)
 Targets Android 16 (SDK 36), built with Android Gradle plugin 8.13.2 and Gradle 8.13. The app
 already drew edge to edge and used the new back handling, so no screen changed. Reminders are
