@@ -31,6 +31,10 @@
   Compose. Needs a phone to check nothing changed at runtime.
 - ISSUE-027 — Landscape and tablet layouts, needed before targeting Android 17 (SDK 37), where the
   portrait lock no longer holds on large screens (DEC-028).
+- ISSUE-028 — Publish the web page for deleting an account, give its address in Play Console, and try both
+  ways of deleting with a spare Google account (`docs/ACCOUNT_DELETION.md`). Only the account owner can.
+- ISSUE-029 — Opened without a connection, Friends shows only a spinner until there is one: it waits for
+  the profile to refresh before it counts as loaded (`SocialService.init`).
 - ISSUE-025 — Publish the v0.35.0 Firestore rules (adds `feedback`); until then feedback fails with FB-505.
 - ISSUE-026 — "Fewer cards, more room" beyond Settings: Home, Classes and the subject page still
   stack many cards. Needs screenshots to judge; do it with the next visual pass (DEC-024).

@@ -1,0 +1,6 @@
+{
+  "name": "attendo-hosting",
+  "private": true,
+  "type": "module",
+  "description": "Attendo's web pages on Firebase Hosting. Setup and publishing: docs/ACCOUNT_DELETION.md."
+}

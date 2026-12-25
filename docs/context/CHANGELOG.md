@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-25 — v0.39.0 Delete account
+- Friends › **Delete account** (was "Delete profile") also removes the sign-in account, which used to
+  stay behind. Google asks you to confirm first. Picking another Google account deletes nothing
+  (FR-409), and if the very last step fails you're signed out and told how to finish (FR-410).
+- A web page does the same for someone who no longer has the app (`firebase/hosting/`). It still has to
+  be published: `docs/ACCOUNT_DELETION.md`. DEC-029.
+- A phone that is still signed in to an account deleted on the web page or on another phone now signs
+  out of Friends. Before, it wrote the profile again.
+- Messages in Friends show under the profile card instead of below the friend list.
+- `docs/PUBLISHING_PLAN.md`: what Google Play still needs and what to build next, in order.
+
 ## 2026-12-24 — v0.38.0 Targets Android 16
 - Compiles against and targets Android 16 (SDK 36), which Google Play requires for new apps.
 - Build tools: Android Gradle plugin 8.5.2 → 8.13.2, Gradle 8.9 → 8.13. Kotlin, Compose and the

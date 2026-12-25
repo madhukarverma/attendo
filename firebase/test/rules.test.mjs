@@ -4,12 +4,15 @@
 //   npm install
 //   npm test
 import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
   collection, deleteDoc, doc, endAt, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc,
   startAt, where, writeBatch,
 } from 'firebase/firestore';
+import * as firestore from 'firebase/firestore';
+import { deleteFriendsData } from '../hosting/public/delete-account/delete-data.js';
 
 const ALICE = 'alicE1aaaaaaaaaaaaaaaaaaaaaa';
 const BOB = 'bobbo2bbbbbbbbbbbbbbbbbbbbbb';
@@ -210,7 +213,7 @@ describe('shared attendance and grades', () => {
   });
 });
 
-describe('delete profile', () => {
+describe('delete account', () => {
   test('app: deletes shared data, both sides of friendships, requests, then the profile', async () => {
     await makeFriends(ALICE, BOB);
     await seed(async (db) => {
@@ -231,6 +234,45 @@ describe('delete profile', () => {
     reqs.forEach((r) => batch.delete(r.ref));
     await assertSucceeds(batch.commit());
     await assertSucceeds(deleteDoc(doc(db, `users/${ALICE}`)));
+  });
+  test('web page: leaves nothing of the student behind, and nobody else changed', async () => {
+    await makeFriends(ALICE, BOB);
+    await makeFriends(BOB, CAROL);
+    await seed(async (db) => {
+      await setDoc(doc(db, `users/${ALICE}/shared/attendance`), { ...attendance(), updatedAt: new Date() });
+      await setDoc(doc(db, `users/${ALICE}/shared/grades`), { ...attendance(), updatedAt: new Date() });
+      await setDoc(doc(db, `requests/${ALICE}_${CAROL}`), { ...request(ALICE, CAROL), createdAt: new Date() });
+      await setDoc(doc(db, `requests/${CAROL}_${ALICE}`), { ...request(CAROL, ALICE), createdAt: new Date() });
+    });
+    await deleteFriendsData(firestore, google(ALICE), ALICE);
+    await seed(async (db) => {
+      const ids = async (path) => (await getDocs(collection(db, path))).docs.map((d) => d.id).sort();
+      assert.deepEqual(await ids('users'), [BOB, CAROL]);
+      assert.deepEqual(await ids(`users/${ALICE}/friends`), []);
+      assert.deepEqual(await ids(`users/${ALICE}/shared`), []);
+      assert.deepEqual(await ids(`users/${BOB}/friends`), [CAROL]);
+      assert.deepEqual(await ids('requests'), []);
+    });
+  });
+  test('web page: more friends than one batch holds', async () => {
+    const friends = Array.from({ length: 250 }, (_, i) => `friend${i}`);
+    await seed(async (db) => {
+      const batch = writeBatch(db);
+      friends.forEach((id) => {
+        batch.set(doc(db, `users/${ALICE}/friends/${id}`), { name: 'F', since: new Date() });
+        batch.set(doc(db, `users/${id}/friends/${ALICE}`), { name: 'A', since: new Date() });
+      });
+      await batch.commit();
+    });
+    await deleteFriendsData(firestore, google(ALICE), ALICE);
+    await seed(async (db) => {
+      assert.equal((await getDocs(collection(db, `users/${ALICE}/friends`))).size, 0);
+      assert.equal((await getDoc(doc(db, `users/${friends[249]}/friends/${ALICE}`))).exists(), false);
+    });
+  });
+  test('web page: a second run, after the data is already gone, still succeeds', async () => {
+    await deleteFriendsData(firestore, google(ALICE), ALICE);
+    await deleteFriendsData(firestore, google(ALICE), ALICE);
   });
 });
 

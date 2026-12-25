@@ -187,7 +187,7 @@ flowchart LR
   or send feedback. Feedback never includes your attendance, marks or tasks.
 - **You decide what friends see.** Attendance sharing is a switch, and grades are off until you
   turn them on. Turning a switch off deletes the shared copy.
-- **Leave any time.** *Delete profile* in Friends removes everything you shared.
+- **Leave any time.** *Delete account* in Friends removes your account and everything you shared.
 - **Your data is yours.** Export it as CSV files whenever you like.
 
 ## Questions
@@ -293,6 +293,7 @@ A file that can't be read is kept as `<name>.unreadable-<time>` before anything 
 - [Test report](docs/TEST_REPORT.md)
 - [Project context, decisions and open issues](docs/context/)
 - [Error codes](docs/ERROR_CODES.md) and [where feedback goes](docs/FEEDBACK.md)
+- [Account deletion](docs/ACCOUNT_DELETION.md) and the [publishing plan](docs/PUBLISHING_PLAN.md)
 - README images are drawn by [docs/images/make_images.py](docs/images/make_images.py)
 - Fonts in Settings › Font: Roboto, Open Sans, Montserrat, Lato, Poppins and Plus Jakarta Sans,
   all under the SIL Open Font License ([licences](core/designsystem/fonts/))

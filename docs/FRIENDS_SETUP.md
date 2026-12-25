@@ -98,5 +98,7 @@ other kinds of accounts anyway since v0.34.0.)
   is on. **Grades** are shared only if you turn that switch on (off by default).
 - Any student can see your name, programme and friend code; nothing else is visible to people who
   aren't your friends. Turning a switch off deletes the shared copy from the server.
+- **Delete account** removes the account and all of this. The web page that does the same has its own
+  setup: [`ACCOUNT_DELETION.md`](ACCOUNT_DELETION.md).
 
 Firebase's free tier (50,000 reads and 20,000 writes a day) is far more than a class needs.

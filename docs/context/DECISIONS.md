@@ -224,3 +224,14 @@
   `PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY`, since the layouts are only designed for portrait.
 - Consequence: the opt-out stops working when the app targets Android 17 (SDK 37), so landscape
   and tablet layouts have to be handled before then (ISSUE-027).
+
+## DEC-029 — Accounts are deleted with the student's own sign-in, without a server
+- Date: 2026-12-25 · Status: Active
+- Decision: the app and the web page each delete the data and then the sign-in account as the student,
+  under the normal Firestore rules. Doing it on a server instead (Cloud Functions) needs Firebase's paid
+  plan. The page is on Firebase Hosting, in the project Friends already uses: it's free, Google sign-in
+  already works on its address, and it gives the page the project's settings, so none are in the
+  repository. The privacy policy can go on the same site.
+- Consequence: what to delete is listed twice, in `SocialService.kt` and `delete-data.js`, and has to
+  change in both; only the second has automated tests. A phone that is still signed in could write a
+  deleted profile back, so the app only refreshes a profile that still exists, and otherwise signs out.

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Delete your Attendo account and the data stored with it.">
+  <title>Delete your Attendo account</title>
+  <link rel="stylesheet" href="/delete-account/style.css">
+  <script type="module" src="/delete-account/page.js"></script>
+</head>
+<body>
+  <main>
+    <p class="app">Attendo</p>
+    <h1>Delete your account</h1>
+    <p>Sign in with the Google account you use for Friends in Attendo, then confirm. You don't need the app.</p>
+
+    <section class="card" aria-label="Delete your account">
+      <div id="signed-out">
+        <button id="sign-in" class="primary" type="button" disabled>Sign in with Google</button>
+        <p class="note">Signing in deletes nothing. You confirm on the next step.</p>
+      </div>
+      <div id="confirm" tabindex="-1" hidden>
+        <p>Signed in as <strong id="who"></strong></p>
+        <p>This can't be undone.</p>
+        <div class="buttons">
+          <button id="delete" class="danger" type="button">Delete my account</button>
+          <button id="cancel" type="button">Cancel</button>
+        </div>
+      </div>
+      <p id="status" role="status"></p>
+      <noscript>This page needs JavaScript. You can also ask by email, as described below.</noscript>
+    </section>
+
+    <h2>What is deleted</h2>
+    <p>Confirming deletes these from Attendo's server right away:</p>
+    <ul>
+      <li>your sign-in account, with your name, email address and photo</li>
+      <li>your Friends profile: name, friend code and programme</li>
+      <li>your friend list, and your entry in your friends' lists</li>
+      <li>friend requests you sent or received</li>
+      <li>attendance and grades you shared with friends</li>
+    </ul>
+    <p>The server runs on Google's Firebase. Google clears deleted sign-in details from its own systems and
+      backups <a href="https://firebase.google.com/support/privacy">within 180 days</a>.</p>
+
+    <h2>What isn't deleted here</h2>
+    <ul>
+      <li><strong>Data on your phone.</strong> To delete it, uninstall Attendo or clear its storage in Android's
+        settings.</li>
+      <li><strong>Your Google Drive backup</strong>, if you turned it on. It's in your own Drive. To delete it, open
+        <a href="https://drive.google.com/">Google Drive</a> on a computer, then Settings, Manage apps. Next to
+        Attendo, choose Options, then Delete hidden app data.</li>
+      <li><strong>Feedback you sent.</strong> It isn't linked to your account. If you included your email address, you
+        can ask by email to have it deleted.</li>
+      <li><strong>Your Google account.</strong> Only your Attendo account is deleted.</li>
+    </ul>
+
+    <h2>Can't sign in?</h2>
+    <p>Write to the developer at the contact email on Attendo's Google Play page, from the email address of the account
+      you want deleted.</p>
+  </main>
+</body>
+</html>
