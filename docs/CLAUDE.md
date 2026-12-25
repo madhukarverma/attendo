@@ -12,6 +12,7 @@ Guides and project memory. `context/` follows the user's AI context framework.
 | `FLOWCHART.md` | Mermaid diagrams: delivery plan, navigation, architecture | screens or modules change |
 | `ERROR_CODES.md` | Every error code, its message and what to do | a code is reported, adding an error |
 | `FEEDBACK.md` | Where feedback goes and how to read it in the Firebase console | reading feedback |
+| `REPORTS.md` | Friends rules, blocking, where reports go and how to act on them | reviewing a report, suspending an account |
 | `ACCOUNT_DELETION.md` | What deleting an account removes, publishing the web page for it, requests by email | account deletion, storing something new in Friends |
 | `PUBLISHING_PLAN.md` | What Google Play still needs, and what to build next, in order | picking the next feature |
 | `FRIENDS_SETUP.md` | One-time Firebase setup for friends and the Google backup | setting up or debugging sign-in |

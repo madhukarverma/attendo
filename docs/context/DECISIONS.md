@@ -235,3 +235,14 @@
 - Consequence: what to delete is listed twice, in `SocialService.kt` and `delete-data.js`, and has to
   change in both; only the second has automated tests. A phone that is still signed in could write a
   deleted profile back, so the app only refreshes a profile that still exists, and otherwise signs out.
+
+## DEC-030 — Reports go to Firestore, and blocking is private to the one who blocks
+- Date: 2026-12-25 · Status: Active
+- Decision: a report is a document in the existing Firestore project, like feedback (DEC-025), reviewed by
+  the developer in the Firebase console. Emailing reports needs Firebase's paid plan, and sending them from
+  the student's own email app would show their address. Deleting an account keeps reports until they've
+  been reviewed, so nobody can erase the evidence by leaving; the app and the web page say so. Blocks are
+  kept under the student who blocks, as an account ID without a name, and only they can read them.
+- Consequence: nothing alerts the developer, who has to check regularly (ISSUE-032). Firestore rules can't
+  filter a search, so the app looks up each result to leave out students who blocked the one searching:
+  up to 20 more lookups for each search, out of the free 50,000 reads a day.

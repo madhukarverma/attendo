@@ -49,6 +49,9 @@ When you add or change a code, add its row here in the same change.
 | `FR-408` | Sign in to Friends first. | Sign in on the Friends screen first. |
 | `FR-409` | That's a different Google account. Pick the one you use for Friends. Nothing was deleted. | Tap Delete account again and pick the account you signed in to Friends with. |
 | `FR-410` | Your Friends data is deleted, but the account itself isn't yet. Sign in and tap Delete account again. Reason: %s | Sign in to Friends and tap Delete account again, or use the web page (docs/ACCOUNT_DELETION.md). |
+| `FR-411` | This student isn't available. | Nothing to do; the student blocked them. (Not said on purpose.) |
+| `FR-412` | This account is suspended for breaking the Friends rules. To ask about it, use Settings › Send feedback. | The account was switched off in the Firebase console (docs/REPORTS.md). |
+| `FR-413` | You've already reported this student. The report is waiting to be reviewed. | Review the first report and delete it (docs/REPORTS.md); then they can report again. |
 | `FR-499` | Friends server error: %s | Try again. If it repeats, send feedback with the code. |
 
 ## Feedback (FB)

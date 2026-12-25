@@ -48,8 +48,8 @@ email, **Save**.
 4. Open the **Rules** tab, replace everything with the contents of
    [`firebase/firestore.rules`](../firebase/firestore.rules), and click **Publish**. These rules
    are what keep attendance visible to friends only and grades private.
-   When an update changes `firebase/firestore.rules` (v0.32.0 and v0.34.0 did), paste and
-   **Publish** again. To check a change first, run the tests in `firebase/test/` (`npm install`,
+   When an update changes `firebase/firestore.rules` (v0.32.0, v0.34.0, v0.35.0 and v0.40.0 did), paste
+   and **Publish** again before installing the update. To check a change first, run the tests in `firebase/test/` (`npm install`,
    then `npm test`; needs Node and Java 11+).
 
 ## 5. Google backup (Drive) in the same project
@@ -98,6 +98,8 @@ other kinds of accounts anyway since v0.34.0.)
   is on. **Grades** are shared only if you turn that switch on (off by default).
 - Any student can see your name, programme and friend code; nothing else is visible to people who
   aren't your friends. Turning a switch off deletes the shared copy from the server.
+- Everyone agrees to the **Friends rules** first, and can **Block** or **Report** a student from their page.
+  Reports are read in the Firebase console: [`REPORTS.md`](REPORTS.md).
 - **Delete account** removes the account and all of this. The web page that does the same has its own
   setup: [`ACCOUNT_DELETION.md`](ACCOUNT_DELETION.md).
 

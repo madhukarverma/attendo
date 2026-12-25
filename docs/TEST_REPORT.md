@@ -12,10 +12,11 @@ with `./gradlew :core:model:test --rerun :core:data:test --rerun` (JDK 17, Windo
 | Test time | 1.1 s |
 | Release build (R8 + resource shrinking) | Passed |
 | Android Lint (v0.33: the 9 changed Android modules) | 0 errors, 0 new warnings |
-| Firestore rules and the web page's deletion (`firebase/test/`, v0.39.0) | **42 / 42 passed** on the local emulator |
+| Firestore rules and the web page's deletion (`firebase/test/`, v0.40.0) | **62 / 62 passed** on the local emulator |
 | Unit tests added in v0.35.0 | `FeedbackTest` (6): validation, email check, error-code format, unique codes |
 | v0.38.0 (Android 16, 2026-12-24) | **76 / 76** unit tests passed; release build passed; `:app:lintRelease` 0 errors (JDK 21, Linux) |
 | v0.39.0 (Delete account, 2026-12-25) | **76 / 76** unit tests passed; release build passed; Lint 0 errors in `:app`, `:core:social` and `:feature:friends` (JDK 21, Linux) |
+| v0.40.0 (Block and report, 2026-12-25) | **78 / 78** unit tests passed (2 new: `StudentReportTest`); release build passed; Lint 0 errors in `:app`, `:core:social` and `:feature:friends` (JDK 21, Linux) |
 | Run on a phone or emulator | **Never** — no device testing has been done |
 
 Run them yourself:
@@ -27,7 +28,7 @@ Run them yourself:
 Results land in `core/*/build/test-results/test/` (XML) and `core/*/build/reports/tests/` (HTML).
 
 The Firestore rules have their own suite: from `firebase/test/`, `npm install` then `npm test`
-(Node and Java 11+). 16 tests check that every read and write the app makes is allowed, 23 check that
+(Node and Java 11+). 25 tests check that every read and write the app makes is allowed, 34 check that
 attacks are refused, and 3 run the web page's deletion code and check that nothing is left behind.
 
 ## Automated unit tests
@@ -244,6 +245,11 @@ attacks are refused, and 3 run the web page's deletion code and check that nothi
   the web. On the web page, in Chromium: a full deletion, an account that doesn't exist, cancelling, a
   blocked sign-in window, a sign-in that ran out, a lost connection and a failed last step. Real Google
   sign-in, on a phone and on the web, is still to be tried.
+- **Block and report (v0.40.0)** ran the same way, once, outside `./gradlew test`: blocking a friend and
+  someone with a request pending, what the blocked student sees, unblocking, reporting (also twice, and
+  about a deleted account), all of it offline, a suspended account, students who signed in before there
+  were rules, and the app with the old Firestore rules. The screens were drawn on a computer
+  (Robolectric) and clicked through, not seen on a phone.
 - **Storage-problem toasts** are covered by unit tests only; how they look on a phone isn't checked.
 - **v0.33 motion and materials** compile and pass lint, but the card swipe feel, the frosted-glass blur (and its cost on slow phones), the scroll-edge fade and the haptics have not been seen or felt on a device.
 - **Not verified on hardware:** reminder notifications and exact alarms (Doze, OEM battery savers, reboot), notification permission prompts, the high-refresh-rate request.

@@ -41,9 +41,10 @@ flowchart TD
         Stats[Statistics]
     end
 
-    Home -- person icon --> Friends[Friends<br/>search · requests · friend pages]
+    Home -- person icon --> Friends[Friends<br/>rules · search · requests<br/>friend pages · block]
     Friends --> Fire[(Firebase<br/>Auth + Firestore)]
     Friends -- Delete account --> Fire
+    Friends -- Report a student --> FireRep[(Firestore<br/>reports, read by the developer)]
     Web([Web page<br/>without the app]) -- Delete my account --> Fire
     Home -- gear --> Settings[Settings<br/>profile · theme · animations · launch image<br/>Backup: Google account · CSV export / restore]
     Settings -- Support --> Feedback[Send feedback<br/>rating · category · message] --> FireFb[(Firestore<br/>feedback, write-only)]

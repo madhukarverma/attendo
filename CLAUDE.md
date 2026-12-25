@@ -13,7 +13,7 @@ calendar and friends. All data is CSV. Private repo `madhukarverma/attendo`, bra
 | `core/data/` | CSV storage and repositories, bundled calendar and curriculum CSVs, backup format, CSV import, Pomodoro timer engine. See `core/data/CLAUDE.md` | changing what's saved, adding a column or file |
 | `core/designsystem/` | Themes, type scale, colours, motion and haptics, frosted glass, mascots, shared controls, tab bar. See `core/designsystem/CLAUDE.md` | look and feel, animations |
 | `core/backup/` | Google Drive backup: `GoogleDriveBackup.kt` (sync, change watcher), `DriveAppDataClient.kt` (HTTP), `GoogleSignIn.kt` | backup problems |
-| `core/social/` | Friends backend on Firebase: `SocialService.kt` (sign-in, requests, sharing), `SocialModels.kt` | friends logic, what's shared |
+| `core/social/` | Friends backend on Firebase: `SocialService.kt` (sign-in, requests, sharing, block and report), `SocialModels.kt` | friends logic, what's shared |
 | `feature/` | One module per screen, 13 in all. See `feature/CLAUDE.md` | changing a screen |
 | `firebase/firestore.rules` | Server-side privacy rules for friends | changing who sees what (re-publish in the Firebase console) |
 | `docs/ERROR_CODES.md` | Every error code the app shows (`ST-`, `IM-`, `BK-`, `FR-`, `FB-`) and what to do | a user quotes a code, adding an error |
@@ -85,7 +85,7 @@ and `core/model/src/test/…/X.kt` is the same path under `src/test`.
 10. **Change reminders:** `feature/tasks/…/TodoScreen.kt` → `app/…/reminders/ReminderScheduler.kt`,
    `ReminderReceiver.kt`, `ReminderNotifications.kt` → `app/src/main/AndroidManifest.xml`.
 11. **Change friends:** `core/social/…/SocialService.kt` → `firebase/firestore.rules` → `firebase/test/rules.test.mjs`
-    (`npm test`) → `feature/friends/…/FriendsScreen.kt`, `StudentScreen.kt`. Anything new it stores must also
+    (`npm test`) → `feature/friends/…/FriendsScreen.kt`, `StudentScreen.kt`, `Safety.kt` (rules, block, report; `docs/REPORTS.md`). Anything new it stores must also
     be deleted with the account (`docs/ACCOUNT_DELETION.md`, last section).
 12. **Change the Google backup:** `core/backup/…/GoogleDriveBackup.kt` → `feature/settings/…/GoogleBackupSection.kt`.
 13. **Read or change feedback:** `docs/FEEDBACK.md` (where to read it) → `feature/feedback/…/FeedbackScreen.kt`

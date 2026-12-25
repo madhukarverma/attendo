@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-25 — v0.40.0 Block and report in Friends
+- **Block** at the end of a student's page ends the friendship, removes requests both ways, and stops them
+  from opening your page or sending requests. Neither finds the other in search, and they aren't told.
+  Unblock on their page or in the Blocked list at the bottom of Friends.
+- **Report** sends a reason and optional details to the `reports` collection in Firestore, and blocks too
+  unless you untick it. The developer reviews reports in the Firebase console: `docs/REPORTS.md`. DEC-030.
+- **Friends rules** to agree to before signing in. Students who are already signed in are asked once;
+  until they agree, nothing new is shared.
+- Friend requests, received and sent, open the student's page.
+- Delete account, in the app and on the web page, also deletes the blocked list. Reports stay until reviewed.
+- New messages: FR-411 (student not available), FR-412 (account suspended), FR-413 (already reported).
+  A student's page that can't load now shows a coded message instead of Firebase's own text.
+- **Publish the updated Firestore rules before installing this version.**
+- Tests: 78 unit tests (2 new) and 62 Firestore tests (20 new).
+
 ## 2026-12-25 — v0.39.0 Delete account
 - Friends › **Delete account** (was "Delete profile") also removes the sign-in account, which used to
   stay behind. Google asks you to confirm first. Picking another Google account deletes nothing

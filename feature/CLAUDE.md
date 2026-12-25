@@ -14,7 +14,7 @@ One Gradle module per screen. Each module's sources are in
 | `curriculum` | Syllabus page of the Focus tab, and on each subject page | `Syllabus.kt` | syllabus look and progress |
 | `subjects` | Pushed screen and sheet | `SubjectDetailScreen.kt`, `AddSubjectScreen.kt`, `GradesSection.kt` | a subject's page, adding subjects, grades |
 | `calendar` | Pushed screens | `CalendarScreen.kt` (month view), `PlannerUi.kt` (day agenda, event dialog, timetable screen) | calendar, timetable, personal events |
-| `friends` | Pushed screens | `FriendsScreen.kt` (search, requests, list), `StudentScreen.kt` (a friend's page) | friends screens |
+| `friends` | Pushed screens | `FriendsScreen.kt` (search, requests, list), `StudentScreen.kt` (a student's page), `Safety.kt` (Friends rules, block and report dialogs) | friends screens |
 | `feedback` | Pushed from Settings › Support | `FeedbackScreen.kt` (screen, view model, thank-you state) | rating and feedback form |
 | `settings` | Pushed screen | `SettingsScreen.kt`, `FontSection.kt`, `ThemeSection.kt`, `AnimationModeSlider.kt`, `CsvBackupSection.kt`, `GoogleBackupSection.kt`, `LaunchImageSection.kt` | any setting |
 | `onboarding` | First launch | `OnboardingScreen.kt` (view model inside) | first-run flow |

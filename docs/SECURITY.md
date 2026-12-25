@@ -33,12 +33,14 @@ Last full audit: 2026-11-15 (v0.34.0). Earlier reviews: v0.27.0, v0.32.0.
 | Who counts as signed in | Only Google accounts. Anonymous or email/password accounts are refused by the rules, even if those sign-in methods were switched on in the console. |
 | Who sees what | Profiles (name, programme, friend code) are readable by signed-in students, one at a time or 20 per search; friend lists and shared attendance/grades only by the owner and the owner's friends. |
 | Friend codes | Always derived from the account id. The rules reject a profile or request that claims another account's code, and the app ignores codes stored in documents. |
-| Leaving | **Delete account**, in the app or on the web page, removes the shared data, both sides of every friendship, pending requests, the profile and the sign-in account ([`ACCOUNT_DELETION.md`](ACCOUNT_DELETION.md)). Google confirms who it is first. A phone still signed in to a deleted account signs out by itself. |
+| Leaving | **Delete account**, in the app or on the web page, removes the shared data, both sides of every friendship, the blocked list, pending requests, the profile and the sign-in account ([`ACCOUNT_DELETION.md`](ACCOUNT_DELETION.md)). Google confirms who it is first. A phone still signed in to a deleted account signs out by itself. |
 | Web page | Works with the student's own sign-in under the same rules, with no server key. It keeps nobody signed in, and other sites can't embed it. |
+| Blocking | A blocked student can't open the other's profile, friend list or shared data, or send a request; the rules enforce it. The blocked list is readable only by its owner ([`REPORTS.md`](REPORTS.md)). |
+| Reports | Create only: one per pair of students, about a student who exists, with fixed fields and size limits. The sender can check that theirs is still waiting; nobody else can read any, and nobody can change or delete one through the app. |
 | Friendships | Can only be created by the student accepting a pending request; either side can remove it. Requests can only be sent as yourself, never to yourself or an existing friend, and only once per pair while one is pending. |
 | Sharing | Attendance sharing is a visible toggle; grades are off by default. Turning a toggle off deletes the server copy. Emails are never stored. |
 | Validation | Only known fields, with length limits (names ≤ 40 characters, ≤ 20 subjects per shared document). Every timestamp must be the server's own time, so no field can be filled with junk. |
-| Tested | `firebase/test/rules.test.mjs` runs 42 checks on the local emulator: every read and write the app and the web page make must be allowed, and every attack in the list must be refused. Run it before publishing any rules change. |
+| Tested | `firebase/test/rules.test.mjs` runs 62 checks on the local emulator: every read and write the app and the web page make must be allowed, and every attack in the list must be refused. Run it before publishing any rules change. |
 | Checked live | 2026-11-15: reading or writing the real database without signing in is refused (HTTP 403). |
 | Config | The Firebase API key, project ID and app ID are compiled into the APK. They identify the project and are public by design (every Firebase app ships them); the rules are what protect the data. `google-services.json` / `firebase.properties` are git-ignored anyway. |
 
@@ -64,6 +66,11 @@ Last full audit: 2026-11-15 (v0.34.0). Earlier reviews: v0.27.0, v0.32.0.
 - **Profiles can be listed page by page.** Each search returns at most 20 profiles, but a signed-in
   student who keeps paging can still collect every profile's name, programme and friend code.
   Nothing else is visible to non-friends.
+- **Blocking has gaps the free plan can't close.** Rules can't filter a search, so the app hides the
+  results; a modified app could still list the name, programme and friend code of a student who blocked
+  its user. A new Google account isn't blocked. Each search also reads every result once more.
+- **Reports need someone to look.** Nothing sends an alert; an alert needs Firebase's paid plan or a
+  scheduled script (ISSUE-032).
 - **A deleted account's sign-in works for up to an hour** on a phone that was signed in, because Firebase
   can't recall it sooner. Attendo signs out instead of writing the profile again, but versions before
   0.39 don't know to.
