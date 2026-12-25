@@ -38,6 +38,9 @@ enum class ErrorCode(val code: String, val text: String) {
     FRIENDS_SIGN_IN_FIRST("FR-408", "Sign in to Friends first."),
     FRIENDS_WRONG_ACCOUNT("FR-409", "That's a different Google account. Pick the one you use for Friends. Nothing was deleted."),
     FRIENDS_ACCOUNT_LEFT("FR-410", "Your Friends data is deleted, but the account itself isn't yet. Sign in and tap Delete account again. Reason: %s"),
+    FRIENDS_STUDENT_HIDDEN("FR-411", "This student isn't available."),
+    FRIENDS_SUSPENDED("FR-412", "This account is suspended for breaking the Friends rules. To ask about it, use Settings › Send feedback."),
+    FRIENDS_ALREADY_REPORTED("FR-413", "You've already reported this student. The report is waiting to be reviewed."),
     FRIENDS_UNEXPECTED("FR-499", "Friends server error: %s"),
 
     // Feedback

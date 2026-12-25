@@ -66,13 +66,15 @@ import com.attendo.core.social.FriendRequest
 import com.attendo.core.social.SocialService
 import com.attendo.core.social.SocialState
 import com.attendo.core.social.StudentProfile
+import com.attendo.core.social.friendCode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * Friends, LeetCode-style: sign in with Google, find classmates by name or friend code, send a
  * request they approve, and see each other's friends and shared attendance. What you share is set
- * here (attendance on/off; grades off by default).
+ * here (attendance on/off; grades off by default). Everyone agrees to the Friends rules first;
+ * blocking and reporting are on a student's page ([StudentScreen]).
  */
 @Composable
 fun FriendsScreen(social: SocialService, onOpenStudent: (uid: String) -> Unit, onClose: () -> Unit) {
@@ -85,9 +87,10 @@ fun FriendsScreen(social: SocialService, onOpenStudent: (uid: String) -> Unit, o
     var results by remember { mutableStateOf<List<StudentProfile>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var showRules by rememberSaveable { mutableStateOf(false) }
 
-    // Search as you type (after a short pause), once signed in.
-    LaunchedEffect(query, state.me?.uid) {
+    // Search as you type (after a short pause), once signed in. Again when someone is (un)blocked.
+    LaunchedEffect(query, state.me?.uid, state.blocked.size) {
         if (state.me == null || query.trim().length < 2) {
             results = emptyList()
             return@LaunchedEffect
@@ -117,7 +120,7 @@ fun FriendsScreen(social: SocialService, onOpenStudent: (uid: String) -> Unit, o
                     !state.configured -> item { NotSetUp() }
                     !state.loaded -> item { Box(Modifier.fillMaxWidth().padding(Space.L), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = AttendoColors.Green) } }
                     me == null -> {
-                        item { SignInCard(state) { activity?.let { a -> scope.launch { social.signIn(a) } } } }
+                        item { SignInCard(state) { showRules = true } }
                         status(state)
                     }
                     else -> {
@@ -130,6 +133,10 @@ fun FriendsScreen(social: SocialService, onOpenStudent: (uid: String) -> Unit, o
                             )
                         }
                         status(state)
+                        if (!state.rulesAccepted) {
+                            item { AgreeCard { showRules = true } }
+                            return@LazyColumn
+                        }
                         item { SharingCard(state, social::setShareAttendance, social::setShareGrades) }
                         item {
                             SearchField(query, searching) { query = it }
@@ -151,7 +158,7 @@ fun FriendsScreen(social: SocialService, onOpenStudent: (uid: String) -> Unit, o
                         if (state.incoming.isNotEmpty()) {
                             item { Section("Requests (${state.incoming.size})") }
                             items(state.incoming, key = { "in-${it.from}" }) { req ->
-                                StudentRow(StudentProfile(req.from, req.fromName, req.fromCode)) {
+                                StudentRow(StudentProfile(req.from, req.fromName, req.fromCode), onClick = { onOpenStudent(req.from) }) {
                                     TextButton(onClick = { social.decline(req) }, enabled = !state.busy) { Text("Decline", color = AttendoColors.Muted) }
                                     SmallPill("Accept", primary = true, enabled = !state.busy) { social.accept(req) }
                                 }
@@ -175,9 +182,22 @@ fun FriendsScreen(social: SocialService, onOpenStudent: (uid: String) -> Unit, o
                         if (state.outgoing.isNotEmpty()) {
                             item { Section("Sent requests") }
                             items(state.outgoing, key = { "out-${it.to}" }) { req: FriendRequest ->
-                                StudentRow(StudentProfile(req.to, req.toName, com.attendo.core.social.friendCode(req.to))) {
+                                StudentRow(StudentProfile(req.to, req.toName, friendCode(req.to)), onClick = { onOpenStudent(req.to) }) {
                                     TextButton(onClick = { social.cancel(req) }, enabled = !state.busy) { Text("Cancel", color = AttendoColors.Pink) }
                                 }
+                            }
+                        }
+                        if (state.blocked.isNotEmpty()) {
+                            item { Section("Blocked (${state.blocked.size})") }
+                            items(state.blocked, key = { "blocked-${it.uid}" }) { student ->
+                                StudentRow(student) {
+                                    TextButton(onClick = { social.unblock(student) }, enabled = !state.busy) { Text("Unblock", color = AttendoColors.Green) }
+                                }
+                            }
+                        }
+                        item {
+                            TextButton(onClick = { showRules = true }, modifier = Modifier.padding(top = Space.S)) {
+                                Text("Friends rules", color = AttendoColors.Muted)
                             }
                         }
                     }
@@ -187,15 +207,23 @@ fun FriendsScreen(social: SocialService, onOpenStudent: (uid: String) -> Unit, o
         }
     }
 
+    if (showRules) {
+        when {
+            state.me == null -> RulesDialog("Agree and sign in", onAgree = { activity?.let { scope.launch { social.signIn(it) } } }) { showRules = false }
+            !state.rulesAccepted -> RulesDialog("Agree", onAgree = social::acceptRules) { showRules = false }
+            else -> RulesDialog(agreeLabel = null) { showRules = false }
+        }
+    }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete your Attendo account?") },
             text = {
                 Text(
-                    "Your profile, friend list, requests and everything you share are deleted for good. Google " +
-                        "asks you to confirm first. Your data on this phone, your Google account and your " +
-                        "Google backup stay as they are.",
+                    "Your profile, friend list, requests, blocked list and everything you share are deleted for " +
+                        "good. Google asks you to confirm first. Your data on this phone, your Google account and " +
+                        "your Google backup stay as they are. A report you sent, or one about you, is kept only " +
+                        "until it has been reviewed.",
                 )
             },
             confirmButton = {
@@ -252,6 +280,21 @@ private fun SignInCard(state: SocialState, onSignIn: () -> Unit) {
         )
         Spacer(Modifier.height(Space.S))
         SmallPill(if (state.busy) "Signing in…" else "Sign in with Google", primary = true, enabled = !state.busy, onClick = onSignIn)
+    }
+}
+
+/** For students who signed in before there were rules: the rest of Friends waits until they agree. */
+@Composable
+private fun AgreeCard(onRead: () -> Unit) {
+    Card {
+        Text("Friends has rules now", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            "They keep Friends safe for everyone. Read and agree to them to carry on. Until then, nothing new is shared.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = AttendoColors.Muted,
+        )
+        Spacer(Modifier.height(Space.S))
+        SmallPill("Read the rules", primary = true, onClick = onRead)
     }
 }
 

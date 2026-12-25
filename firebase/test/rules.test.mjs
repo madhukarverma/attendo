@@ -47,6 +47,21 @@ async function makeFriends(a, b) {
   });
 }
 
+/** [a] has blocked [b]. */
+const block = (a, b) => seed((db) => setDoc(doc(db, `users/${a}/blocked/${b}`), { since: new Date() }));
+const pending = (from, to) => seed((db) => setDoc(doc(db, `requests/${from}_${to}`), { ...request(from, to), createdAt: new Date() }));
+
+/** The single batch SocialService.kt sends to block [other], whatever was between the two. */
+function blockBatch(db, me, other) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, `users/${me}/blocked/${other}`), { since: serverTimestamp() });
+  batch.delete(doc(db, `users/${me}/friends/${other}`));
+  batch.delete(doc(db, `users/${other}/friends/${me}`));
+  batch.delete(doc(db, `requests/${me}_${other}`));
+  batch.delete(doc(db, `requests/${other}_${me}`));
+  return batch;
+}
+
 before(async () => {
   const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8085').split(':');
   env = await initializeTestEnvironment({
@@ -213,11 +228,151 @@ describe('shared attendance and grades', () => {
   });
 });
 
+describe('blocking', () => {
+  test('app: block a friend, which ends the friendship on both sides', async () => {
+    await makeFriends(ALICE, BOB);
+    await seed((db) => setDoc(doc(db, `users/${ALICE}/shared/attendance`), { ...attendance(), updatedAt: new Date() }));
+    await assertSucceeds(blockBatch(google(ALICE), ALICE, BOB).commit());
+    await seed(async (db) => {
+      assert.equal((await getDoc(doc(db, `users/${ALICE}/friends/${BOB}`))).exists(), false);
+      assert.equal((await getDoc(doc(db, `users/${BOB}/friends/${ALICE}`))).exists(), false);
+    });
+    await assertFails(getDoc(doc(google(BOB), `users/${ALICE}/shared/attendance`)));
+    await assertFails(getDocs(collection(google(BOB), `users/${ALICE}/friends`)));
+  });
+  test('app: block a stranger, or someone with a request pending either way', async () => {
+    await assertSucceeds(blockBatch(google(ALICE), ALICE, BOB).commit());
+    await pending(CAROL, ALICE);
+    await assertSucceeds(blockBatch(google(ALICE), ALICE, CAROL).commit());
+    await pending(BOB, CAROL);
+    await assertSucceeds(blockBatch(google(BOB), BOB, CAROL).commit());
+    await seed(async (db) => assert.equal((await getDocs(collection(db, 'requests'))).size, 0));
+  });
+  test('app: block someone already blocked on another phone', async () => {
+    await block(ALICE, BOB);
+    await assertSucceeds(blockBatch(google(ALICE), ALICE, BOB).commit());
+  });
+  test('app: see who you blocked, open their profile, and unblock', async () => {
+    await block(ALICE, BOB);
+    const db = google(ALICE);
+    await assertSucceeds(getDocs(collection(db, `users/${ALICE}/blocked`)));
+    await assertSucceeds(getDoc(doc(db, `users/${BOB}`)));
+    await assertSucceeds(deleteDoc(doc(db, `users/${ALICE}/blocked/${BOB}`)));
+    await assertSucceeds(setDoc(doc(google(BOB), `requests/${BOB}_${ALICE}`), request(BOB, ALICE)));
+  });
+  test('app: you can still open your own profile and search', async () => {
+    await block(ALICE, BOB);
+    await assertSucceeds(getDoc(doc(google(BOB), `users/${BOB}`)));
+    await assertSucceeds(getDocs(query(collection(google(BOB), 'users'), orderBy('searchName'), startAt('al'), endAt('al'), limit(20))));
+  });
+  test('attack: a blocked student opens the profile or sends a request', async () => {
+    await block(ALICE, BOB);
+    await assertFails(getDoc(doc(google(BOB), `users/${ALICE}`)));
+    await assertFails(setDoc(doc(google(BOB), `requests/${BOB}_${ALICE}`), request(BOB, ALICE)));
+    await assertSucceeds(getDoc(doc(google(CAROL), `users/${ALICE}`)));
+  });
+  test('attack: send a request to someone you blocked', async () => {
+    await block(ALICE, BOB);
+    await assertFails(setDoc(doc(google(ALICE), `requests/${ALICE}_${BOB}`), request(ALICE, BOB)));
+  });
+  test('attack: a blocked student accepts a request from before the block', async () => {
+    await pending(ALICE, BOB);
+    await blockBatch(google(ALICE), ALICE, BOB).commit();
+    const db = google(BOB);
+    const batch = writeBatch(db);
+    batch.set(doc(db, `users/${BOB}/friends/${ALICE}`), { name: 'Alice', since: serverTimestamp() });
+    batch.set(doc(db, `users/${ALICE}/friends/${BOB}`), { name: 'Bob', since: serverTimestamp() });
+    batch.delete(doc(db, `requests/${ALICE}_${BOB}`));
+    await assertFails(batch.commit());
+  });
+  test('attack: find out who blocked you, or unblock yourself', async () => {
+    await block(ALICE, BOB);
+    const db = google(BOB);
+    await assertFails(getDoc(doc(db, `users/${ALICE}/blocked/${BOB}`)));
+    await assertFails(getDocs(collection(db, `users/${ALICE}/blocked`)));
+    await assertFails(deleteDoc(doc(db, `users/${ALICE}/blocked/${BOB}`)));
+  });
+  test('attack: block for someone else, block yourself, or add junk', async () => {
+    await assertFails(setDoc(doc(google(CAROL), `users/${ALICE}/blocked/${BOB}`), { since: serverTimestamp() }));
+    await assertFails(setDoc(doc(google(ALICE), `users/${ALICE}/blocked/${ALICE}`), { since: serverTimestamp() }));
+    await assertFails(setDoc(doc(google(ALICE), `users/${ALICE}/blocked/${BOB}`), { since: serverTimestamp(), name: 'Bob' }));
+    await assertFails(setDoc(doc(google(ALICE), `users/${ALICE}/blocked/${BOB}`), { since: 'x'.repeat(500_000) }));
+  });
+  test("attack: delete, or probe for, other students' requests", async () => {
+    await pending(ALICE, BOB);
+    await assertFails(deleteDoc(doc(google(CAROL), `requests/${ALICE}_${BOB}`)));
+    await assertFails(deleteDoc(doc(google(CAROL), `requests/${BOB}_${ALICE}`)));
+  });
+});
+
+describe('reports', () => {
+  const report = (reporter, reported, extra = {}) => ({
+    reporter, reported, name: 'Bob', reason: 'harassment', details: 'Keeps sending requests', createdAt: serverTimestamp(), ...extra,
+  });
+  const path = `reports/${ALICE}_${BOB}`;
+
+  test('app: report a student, with or without details', async () => {
+    await assertSucceeds(setDoc(doc(google(ALICE), path), report(ALICE, BOB)));
+    await assertSucceeds(setDoc(doc(google(CAROL), `reports/${CAROL}_${BOB}`), report(CAROL, BOB, { reason: 'content', details: '' })));
+  });
+  test('app: report and block at once', async () => {
+    const db = google(ALICE);
+    await assertSucceeds(Promise.all([blockBatch(db, ALICE, BOB).commit(), setDoc(doc(db, path), report(ALICE, BOB))]));
+  });
+  test('app: report someone who blocked you', async () => {
+    await block(BOB, ALICE);
+    await assertSucceeds(setDoc(doc(google(ALICE), path), report(ALICE, BOB)));
+  });
+  test('app: check whether your report is still waiting', async () => {
+    await assertSucceeds(getDoc(doc(google(ALICE), path)));
+    await seed((db) => setDoc(doc(db, path), { ...report(ALICE, BOB), createdAt: new Date() }));
+    await assertSucceeds(getDoc(doc(google(ALICE), path)));
+  });
+  test('attack: see reports about yourself, or list any', async () => {
+    await seed((db) => setDoc(doc(db, path), { ...report(ALICE, BOB), createdAt: new Date() }));
+    for (const uid of [BOB, CAROL]) {
+      await assertFails(getDoc(doc(google(uid), path)));
+      await assertFails(getDocs(query(collection(google(uid), 'reports'), limit(1))));
+      await assertFails(getDocs(query(collection(google(uid), 'reports'), where('reported', '==', uid))));
+    }
+    await assertFails(getDoc(doc(nobody(), path)));
+  });
+  test('attack: change or delete a report', async () => {
+    await seed((db) => setDoc(doc(db, path), { ...report(ALICE, BOB), createdAt: new Date() }));
+    for (const uid of [ALICE, BOB]) {
+      await assertFails(setDoc(doc(google(uid), path), report(ALICE, BOB, { details: 'changed' })));
+      await assertFails(deleteDoc(doc(google(uid), path)));
+    }
+  });
+  test('attack: report as someone else, yourself, or without signing in', async () => {
+    await assertFails(setDoc(doc(google(CAROL), path), report(ALICE, BOB)));
+    await assertFails(setDoc(doc(google(CAROL), path), report(CAROL, BOB)));
+    await assertFails(setDoc(doc(google(ALICE), `reports/${ALICE}_${ALICE}`), report(ALICE, ALICE)));
+    await assertFails(setDoc(doc(nobody(), path), report(ALICE, BOB)));
+  });
+  test('attack: flood the list with extra reports or made-up students', async () => {
+    await assertFails(setDoc(doc(google(ALICE), 'reports/another'), report(ALICE, BOB)));
+    await assertFails(setDoc(doc(google(ALICE), `reports/${ALICE}_${BOB}_2`), report(ALICE, BOB)));
+    await assertFails(setDoc(doc(google(ALICE), `reports/${ALICE}_ghost`), report(ALICE, 'ghost')));
+  });
+  test('attack: junk fields, oversized text or a fake timestamp', async () => {
+    const db = google(ALICE);
+    await assertFails(setDoc(doc(db, path), report(ALICE, BOB, { extra: 1 })));
+    await assertFails(setDoc(doc(db, path), report(ALICE, BOB, { reason: 'boring' })));
+    await assertFails(setDoc(doc(db, path), report(ALICE, BOB, { details: 'x'.repeat(501) })));
+    await assertFails(setDoc(doc(db, path), report(ALICE, BOB, { name: 'x'.repeat(41) })));
+    await assertFails(setDoc(doc(db, path), report(ALICE, BOB, { createdAt: 'x'.repeat(500_000) })));
+    const { details, ...missing } = report(ALICE, BOB);
+    await assertFails(setDoc(doc(db, path), missing));
+  });
+});
+
 describe('delete account', () => {
-  test('app: deletes shared data, both sides of friendships, requests, then the profile', async () => {
+  test('app: deletes shared data, both sides of friendships, blocks, requests, then the profile', async () => {
     await makeFriends(ALICE, BOB);
     await seed(async (db) => {
       await setDoc(doc(db, `users/${ALICE}/shared/attendance`), { ...attendance(), updatedAt: new Date() });
+      await setDoc(doc(db, `users/${ALICE}/blocked/someone`), { since: new Date() });
       await setDoc(doc(db, `requests/${ALICE}_${CAROL}`), { ...request(ALICE, CAROL), createdAt: new Date() });
       await setDoc(doc(db, `requests/${CAROL}_${ALICE}`), { ...request(CAROL, ALICE), createdAt: new Date() });
     });
@@ -231,6 +386,7 @@ describe('delete account', () => {
     batch.delete(doc(db, `users/${ALICE}/shared/grades`));
     batch.delete(doc(db, `users/${BOB}/friends/${ALICE}`));
     batch.delete(doc(db, `users/${ALICE}/friends/${BOB}`));
+    batch.delete(doc(db, `users/${ALICE}/blocked/someone`));
     reqs.forEach((r) => batch.delete(r.ref));
     await assertSucceeds(batch.commit());
     await assertSucceeds(deleteDoc(doc(db, `users/${ALICE}`)));
@@ -241,6 +397,8 @@ describe('delete account', () => {
     await seed(async (db) => {
       await setDoc(doc(db, `users/${ALICE}/shared/attendance`), { ...attendance(), updatedAt: new Date() });
       await setDoc(doc(db, `users/${ALICE}/shared/grades`), { ...attendance(), updatedAt: new Date() });
+      await setDoc(doc(db, `users/${ALICE}/blocked/someone`), { since: new Date() });
+      await setDoc(doc(db, `users/${CAROL}/blocked/someone`), { since: new Date() });
       await setDoc(doc(db, `requests/${ALICE}_${CAROL}`), { ...request(ALICE, CAROL), createdAt: new Date() });
       await setDoc(doc(db, `requests/${CAROL}_${ALICE}`), { ...request(CAROL, ALICE), createdAt: new Date() });
     });
@@ -250,6 +408,8 @@ describe('delete account', () => {
       assert.deepEqual(await ids('users'), [BOB, CAROL]);
       assert.deepEqual(await ids(`users/${ALICE}/friends`), []);
       assert.deepEqual(await ids(`users/${ALICE}/shared`), []);
+      assert.deepEqual(await ids(`users/${ALICE}/blocked`), []);
+      assert.deepEqual(await ids(`users/${CAROL}/blocked`), ['someone']);
       assert.deepEqual(await ids(`users/${BOB}/friends`), [CAROL]);
       assert.deepEqual(await ids('requests'), []);
     });
