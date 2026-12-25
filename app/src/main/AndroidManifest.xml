@@ -28,6 +28,12 @@
         android:theme="@style/Theme.Attendo"
         tools:targetApi="33">
 
+        <!-- From API 36, tablets and foldables ignore the portrait lock. The layouts are designed for
+             portrait only, so keep the lock there. Android 17 (API 37) drops this opt-out (DEC-028). -->
+        <property
+            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+            android:value="true" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

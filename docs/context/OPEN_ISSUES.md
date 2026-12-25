@@ -17,16 +17,20 @@
   backup history (keep a few versions); a periodic backup with WorkManager when the app is closed.
 - ISSUE-019 — Lint `ObsoleteSdkInt`: `mipmap-anydpi-v26` can't be merged into `mipmap-anydpi` on
   AGP 8.5 (the launcher icon isn't found at link time). Retry after an AGP update.
-- ISSUE-020 — Before targeting Android 16 (SDK 36): check its stricter intent matching against
-  `ReminderReceiver`, whose alarm actions aren't listed in its intent filter.
+- ~~ISSUE-020 — Before targeting Android 16 (SDK 36): check its stricter intent matching against
+  `ReminderReceiver`, whose alarm actions aren't listed in its intent filter.~~ (v0.38.0: the
+  matching is opt-in through `android:intentMatchingFlags`, which the app doesn't set. Google plans
+  to make it the default later; list the actions and their data schemes before then.)
 - ISSUE-021 — Forgiveness: undo (a snackbar) after deleting a reminder, board card, checklist task or
   grade, instead of relying on confirmations. Only attendance swipes have undo today.
 - ISSUE-022 — Check the v0.33 motion on a phone: glass blur cost on low-end devices, flick
   sensitivity (`Physics.FAST_DECELERATION`), haptic strength; record frame times with
   `adb shell dumpsys gfxinfo com.attendo.app framestats` (animation-performance skill, §10).
-- ISSUE-023 — Upgrade the build tools (AGP 8.5.2 → 9.x, Kotlin 2.0.20 → 2.4, compileSdk 36) to
+- ISSUE-023 — (SDK 36 and AGP 8.13.2 done in v0.38.0.) Upgrade AGP → 9.x and Kotlin 2.0.20 → 2.4 to
   reach the newest Firebase BoM (35.x), Credential Manager 1.6, Google ID 1.2, AndroidX and
   Compose. Needs a phone to check nothing changed at runtime.
+- ISSUE-027 — Landscape and tablet layouts, needed before targeting Android 17 (SDK 37), where the
+  portrait lock no longer holds on large screens (DEC-028).
 - ISSUE-025 — Publish the v0.35.0 Firestore rules (adds `feedback`); until then feedback fails with FB-505.
 - ISSUE-026 — "Fewer cards, more room" beyond Settings: Home, Classes and the subject page still
   stack many cards. Needs screenshots to judge; do it with the next visual pass (DEC-024).

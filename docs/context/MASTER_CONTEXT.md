@@ -17,7 +17,7 @@ designs (dark onboarding, cream home, green geometric mascots, handwritten speec
 
 ## Technology
 - Kotlin 2.0.20, Jetpack Compose (BOM 2024.09.00), Material 3, Navigation Compose.
-- AGP 8.5.2, Gradle 8.9, JDK 17, compileSdk/targetSdk 35 (since v0.32), minSdk 26.
+- AGP 8.13.2, Gradle 8.13, JDK 17, compileSdk/targetSdk 36 (since v0.38), minSdk 26.
 - Multi-module: `:app`, `:core:model`, `:core:data`, `:core:designsystem`, `:feature:*`.
 
 ## Constraints

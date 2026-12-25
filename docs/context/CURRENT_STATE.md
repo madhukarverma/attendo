@@ -1,5 +1,10 @@
 # Current State
 
+## Update 2026-12-24 (v0.38.0)
+Targets Android 16 (SDK 36), built with Android Gradle plugin 8.13.2 and Gradle 8.13. The app
+already drew edge to edge and used the new back handling, so no screen changed. Reminders are
+unaffected: Android 16's strict intent matching is opt-in and the app doesn't opt in. Not yet seen on a phone.
+
 ## Update 2026-11-15 (v0.37.0)
 Original per-box corner radii restored with Apple's continuous corners; the single-radius rule is
 withdrawn. Not yet seen on a phone. Still to publish: the v0.35.0 Firestore rules (feedback).

@@ -76,7 +76,7 @@ Last full audit: 2026-11-15 (v0.34.0). Earlier reviews: v0.27.0, v0.32.0.
   must be backed up. The password sits in plain text in the git-ignored `keystore.properties`.
 - Data at rest is not encrypted beyond Android's file-based encryption, by design (the CSV files
   are meant to be readable when exported).
-- The build tools are old (Android Gradle plugin 8.5.2, Kotlin 2.0.20), so the newest Firebase and
+- Kotlin is still 2.0.20 (the Android Gradle plugin is 8.13.2 since v0.38), so the newest Firebase and
   Google sign-in libraries can't be used yet (ISSUE-023).
 - `USE_EXACT_ALARM` is fine for sideloading but restricted on Google Play (ISSUE-013).
 - Nothing has been tested on a device yet.
