@@ -16,8 +16,10 @@ import com.attendo.core.model.AttendanceSummary
 import com.attendo.core.model.CourseCatalog
 import com.attendo.core.model.ErrorCode
 import com.attendo.core.model.Grades
+import com.attendo.core.model.StudentReport
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
@@ -33,17 +35,22 @@ import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -55,20 +62,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /**
  * Friends, LeetCode-style, on Firebase (free Spark plan): sign in with Google, find classmates by
  * name or friend code, send a request the other student approves, then see each other's friends
  * and (if shared) attendance. Attendance sharing is a toggle; grades are private unless the student
- * turns sharing on.
+ * turns sharing on. Students agree to the Friends rules first, and can block or report each other.
  *
  * Firestore layout (enforced by `firebase/firestore.rules`):
  * - `users/{uid}`: name, searchName, code, programme, updatedAt — readable by signed-in students
  * - `users/{uid}/friends/{friendUid}`: name, since — readable by the owner and the owner's friends
  * - `users/{uid}/shared/attendance|grades` — readable by the owner and the owner's friends;
  *   the document only exists while that sharing switch is on
+ * - `users/{uid}/blocked/{otherUid}`: since — private to the owner; the other student can't open
+ *   the owner's profile or send them a request
  * - `requests/{from}_{to}`: pending friend requests, readable by the two students involved
+ * - `reports/{reporter}_{reported}`: reports for the developer to review (docs/REPORTS.md)
  */
 class SocialService(
     context: Context,
@@ -82,7 +93,7 @@ class SocialService(
     private val auth: FirebaseAuth? get() = project.auth
     private val db: FirebaseFirestore? get() = project.db
 
-    /** Local sharing switches (kept outside the backed-up CSV folder). */
+    /** Local sharing switches and agreeing to the rules (kept outside the backed-up CSV folder). */
     private val prefs = CsvTable(File(app.filesDir, "social/prefs.csv"), listOf("key", "value"))
 
     private val _state = MutableStateFlow(SocialState(configured = config?.isComplete == true))
@@ -104,6 +115,7 @@ class SocialService(
                 it.copy(
                     shareAttendance = saved["share_attendance"] != "false",
                     shareGrades = saved["share_grades"] == "true",
+                    rulesAccepted = saved["rules_accepted"] == "true",
                 )
             }
             val user = runCatching { auth?.currentUser }.getOrNull()
@@ -115,7 +127,10 @@ class SocialService(
 
     // ---- Sign-in -------------------------------------------------------------------------------
 
-    /** Shows Google's account picker (Credential Manager) and signs in to Firebase with it. */
+    /**
+     * Shows Google's account picker (Credential Manager) and signs in to Firebase with it. Call it
+     * once the student has agreed to the Friends rules: signing in publishes their name.
+     */
     suspend fun signIn(activity: Activity) {
         val firebaseAuth = auth ?: return fail(AppException(ErrorCode.FRIENDS_NOT_SET_UP))
         working("Signing in…")
@@ -123,8 +138,23 @@ class SocialService(
             val google = googleAccount(activity) ?: throw AppException(ErrorCode.FRIENDS_NOT_SET_UP)
             val user = firebaseAuth.signInWithCredential(GoogleAuthProvider.getCredential(google.idToken, null)).await().user
                 ?: throw AppException(ErrorCode.FRIENDS_SIGN_IN_FAILED, "Firebase returned no account")
+            setRulesAccepted(true)
             onSignedIn(user.uid, google.displayName, create = true)
         }.onSuccess { done("Signed in. Find classmates by name or friend code.") }.onFailure(::fail)
+    }
+
+    /** For students who signed in before there were rules to agree to. */
+    fun acceptRules() {
+        scope.launch {
+            setRulesAccepted(true)
+            // Sends what was held back until now: the profile here, shared data in publishOnChanges.
+            runCatching { auth?.currentUser?.let { resume(it) } }.onFailure(::fail)
+        }
+    }
+
+    private suspend fun setRulesAccepted(accepted: Boolean) {
+        _state.update { it.copy(rulesAccepted = accepted) }
+        savePrefs()
     }
 
     /** The Google account picked in Google's account picker, or null when the build has no Firebase settings. */
@@ -152,14 +182,17 @@ class SocialService(
         runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
         lastPublished = emptyMap()
         _state.update {
-            it.copy(me = null, friends = emptyList(), incoming = emptyList(), outgoing = emptyList(), busy = false,
-                message = message, isError = isError)
+            it.copy(me = null, friends = emptyList(), incoming = emptyList(), outgoing = emptyList(), blocked = emptyList(),
+                busy = false, message = message, isError = isError)
         }
+        // Whoever signs in next agrees for themselves.
+        setRulesAccepted(false)
     }
 
     /**
-     * Deletes the student's account: what they share, both sides of every friendship, pending
-     * requests, the public profile and finally the Firebase sign-in account itself.
+     * Deletes the student's account: what they share, both sides of every friendship, who they
+     * blocked, pending requests, the public profile and finally the Firebase sign-in account itself.
+     * Reports stay until the developer has reviewed them (docs/REPORTS.md).
      * Google's account picker comes first: Firebase only deletes an account that signed in within
      * the last few minutes, and finding that out after the data is gone would leave half an account.
      * Nothing on the phone is touched; signing in again later creates a new, empty account.
@@ -204,6 +237,7 @@ class SocialService(
     private suspend fun deleteFriendsData(store: FirebaseFirestore, uid: String) {
         val mine = store.collection(USERS).document(uid)
         val friendIds = mine.collection(FRIENDS).get(Source.SERVER).await().documents.map { it.id }
+        val blocked = mine.collection(BLOCKED).get(Source.SERVER).await().documents
         val requests = store.collection(REQUESTS).whereEqualTo("from", uid).get(Source.SERVER).await().documents +
             store.collection(REQUESTS).whereEqualTo("to", uid).get(Source.SERVER).await().documents
         val refs = buildList {
@@ -213,6 +247,7 @@ class SocialService(
                 add(store.collection(USERS).document(id).collection(FRIENDS).document(uid))
                 add(mine.collection(FRIENDS).document(id))
             }
+            blocked.forEach { add(it.reference) }
             requests.forEach { add(it.reference) }
         }
         refs.chunked(BATCH_LIMIT).forEach { chunk ->
@@ -231,8 +266,9 @@ class SocialService(
      */
     private suspend fun resume(user: FirebaseUser) {
         // Offline this can't be checked; the refresh below then waits for a connection.
-        val check = runCatching { user.reload().await() }
-        if (check.exceptionOrNull() is FirebaseAuthInvalidUserException) return signOutNow(ACCOUNT_GONE)
+        val refused = runCatching { user.reload().await() }.exceptionOrNull() as? FirebaseAuthInvalidUserException
+        if (refused?.errorCode == ACCOUNT_DISABLED) return signOutNow(ErrorCode.FRIENDS_SUSPENDED.message(), isError = true)
+        if (refused != null) return signOutNow(ACCOUNT_GONE)
         try {
             onSignedIn(user.uid, user.displayName, create = false)
         } catch (e: FirebaseFirestoreException) {
@@ -241,14 +277,19 @@ class SocialService(
         }
     }
 
-    /** Refreshes the student's public profile ([create]s it after signing in), then follows friends and requests. */
+    /**
+     * Refreshes the student's public profile ([create]s it after signing in), then follows friends and
+     * requests. Until they've agreed to the Friends rules, the server keeps the profile it has.
+     */
     private suspend fun onSignedIn(uid: String, googleName: String?, create: Boolean) {
         val store = db ?: return
         val settings = data.settings.settings.filterNotNull().let { flow -> runCatching { flowFirst(flow) }.getOrNull() }
         val name = settings?.userName?.takeIf { it.isNotBlank() } ?: googleName?.takeIf { it.isNotBlank() } ?: "Student"
         val me = StudentProfile(uid, name.trim().take(MAX_NAME), friendCode(uid), programme)
         val profile = store.collection(USERS).document(uid)
-        (if (create) profile.set(profileMap(me)) else profile.update(profileMap(me))).await()
+        if (_state.value.rulesAccepted) {
+            (if (create) profile.set(profileMap(me)) else profile.update(profileMap(me))).await()
+        }
         _state.update { it.copy(me = me) }
         listen(uid)
     }
@@ -275,6 +316,17 @@ class SocialService(
                     .catch { stopped(it) }
                     .collect { snap ->
                         _state.update { s -> s.copy(friends = snap.documents.map { it.toFriend() }.sortedBy { it.name.lowercase() }) }
+                    }
+            }
+            launch {
+                store.collection(USERS).document(uid).collection(BLOCKED).snapshots()
+                    .catch { stopped(it) }
+                    .collectLatest { snap ->
+                        val uids = snap.documents.map { it.id }
+                        // At once, then again with their names, which only the server has.
+                        _state.update { s -> s.copy(blocked = uids.map { id -> s.blocked.find { it.uid == id } ?: unnamed(id) }) }
+                        val named = blockedProfiles(uids)
+                        _state.update { s -> s.copy(blocked = named) }
                     }
             }
             launch {
@@ -318,24 +370,42 @@ class SocialService(
             } else {
                 emptyList()
             }
-            (byCode + byName).mapNotNull { it.toProfile() }.distinctBy { it.uid }.filter { it.uid != me.uid }
+            val found = (byCode + byName).mapNotNull { it.toProfile() }.distinctBy { it.uid }
+                .filter { it.uid != me.uid && !_state.value.isBlocked(it.uid) }
+            withoutBlockers(found)
         }.onFailure(::fail).getOrDefault(emptyList())
     }
+
+    /**
+     * Leaves out students who blocked me. The rules can't filter a search, but they do refuse to open
+     * the profile of someone who blocked you, so that is tried for each result. Friends are skipped:
+     * blocking ends a friendship.
+     */
+    private suspend fun withoutBlockers(found: List<StudentProfile>): List<StudentProfile> = coroutineScope {
+        found.map { student -> async { student.takeIf { _state.value.isFriend(it.uid) || !hasBlockedMe(it.uid) } } }
+            .awaitAll().filterNotNull()
+    }
+
+    private suspend fun hasBlockedMe(uid: String): Boolean =
+        runCatching { db!!.collection(USERS).document(uid).get().await() }.exceptionOrNull().isRefusal()
 
     fun sendRequest(to: StudentProfile) = action("Sending request…", "Request sent to ${to.name}.") {
         val me = requireMe()
         // They already asked us: accepting is the same as asking back.
         _state.value.requestFrom(to.uid)?.let { return@action acceptNow(it) }
-        db!!.collection(REQUESTS).document("${me.uid}_${to.uid}").set(
-            mapOf(
-                "from" to me.uid,
-                "to" to to.uid,
-                "fromName" to me.name,
-                "fromCode" to me.code,
-                "toName" to to.name.take(MAX_NAME),
-                "createdAt" to FieldValue.serverTimestamp(),
-            ),
-        ).await()
+        val request = mapOf(
+            "from" to me.uid,
+            "to" to to.uid,
+            "fromName" to me.name,
+            "fromCode" to me.code,
+            "toName" to to.name.take(MAX_NAME),
+            "createdAt" to FieldValue.serverTimestamp(),
+        )
+        try {
+            db!!.collection(REQUESTS).document("${me.uid}_${to.uid}").set(request).await()
+        } catch (e: FirebaseFirestoreException) {
+            throw if (e.isRefusal() && hasBlockedMe(to.uid)) AppException(ErrorCode.FRIENDS_STUDENT_HIDDEN) else e
+        }
     }
 
     fun accept(request: FriendRequest) = action("Accepting…", "You and ${request.fromName} are now friends.") { acceptNow(request) }
@@ -368,14 +438,111 @@ class SocialService(
         batch.commit().await()
     }
 
+    // ---- Blocking and reporting ----------------------------------------------------------------
+
+    /**
+     * Ends any friendship, removes requests in both directions, and stops the other student from
+     * opening my profile or sending requests. They aren't told.
+     */
+    fun block(student: StudentProfile) = action("Blocking…", null) {
+        delivered { blockNow(student.uid).await() }
+    }
+
+    fun unblock(student: StudentProfile) = action("Unblocking…", "Unblocked ${student.name}.") {
+        val me = requireMe()
+        delivered { db!!.collection(USERS).document(me.uid).collection(BLOCKED).document(student.uid).delete().await() }
+    }
+
+    /**
+     * One batch, so there's never a block with the friendship still in place. It deletes whatever
+     * could be between the two without looking first: this phone may not know about a request yet.
+     */
+    private fun blockNow(uid: String): Task<Void> {
+        val me = requireMe()
+        val store = db!!
+        val batch = store.batch()
+        batch.set(store.collection(USERS).document(me.uid).collection(BLOCKED).document(uid), mapOf("since" to FieldValue.serverTimestamp()))
+        batch.delete(store.collection(USERS).document(me.uid).collection(FRIENDS).document(uid))
+        batch.delete(store.collection(USERS).document(uid).collection(FRIENDS).document(me.uid))
+        batch.delete(store.collection(REQUESTS).document("${me.uid}_$uid"))
+        batch.delete(store.collection(REQUESTS).document("${uid}_${me.uid}"))
+        return batch.commit()
+    }
+
+    /**
+     * Sends [report] to the developer, and blocks the student too if [alsoBlock]. The block doesn't
+     * depend on the report: it stays even when the report is refused. True when the server has it,
+     * false when it's saved on the phone and goes out with the next connection.
+     */
+    suspend fun report(report: StudentReport, alsoBlock: Boolean): Result<Boolean> = readable {
+        val me = requireMe()
+        val store = db ?: throw AppException(ErrorCode.FRIENDS_NOT_SET_UP)
+        val document = store.collection(REPORTS).document("${me.uid}_${report.uid}")
+        val blocking = if (alsoBlock) blockNow(report.uid) else null
+        val sending = document.set(
+            mapOf(
+                "reporter" to me.uid,
+                "reported" to report.uid,
+                "name" to report.name.take(MAX_NAME),
+                "reason" to report.reason.key,
+                "details" to report.details.trim().take(StudentReport.MAX_DETAILS),
+                "createdAt" to FieldValue.serverTimestamp(),
+            ),
+        )
+        delivered {
+            blocking?.await()
+            try {
+                sending.await()
+            } catch (e: FirebaseFirestoreException) {
+                throw if (e.isRefusal()) whyRefused(document, report.uid) ?: e else e
+            }
+        }
+    }
+
+    /**
+     * The rules take one report per pair of students, about someone who still has a profile. Null when
+     * it's neither of those (the published rules are out of date).
+     */
+    private suspend fun whyRefused(report: DocumentReference, uid: String): AppException? {
+        suspend fun exists(document: DocumentReference) = runCatching { document.get(Source.SERVER).await().exists() }.getOrNull()
+        return when {
+            exists(report) == true -> AppException(ErrorCode.FRIENDS_ALREADY_REPORTED)
+            exists(db!!.collection(USERS).document(uid)) == false -> AppException(ErrorCode.FRIENDS_STUDENT_GONE)
+            else -> null
+        }
+    }
+
+    /**
+     * Waits for the server to confirm a write. Offline, Firestore keeps the write and sends it later,
+     * even after a restart, so after a few seconds this gives up waiting and returns false.
+     */
+    private suspend fun delivered(write: suspend () -> Unit): Boolean =
+        withTimeoutOrNull(WRITE_TIMEOUT_MS) { write(); true } ?: false
+
+    /** Current names for the students I blocked. Someone who blocked me too can't be looked up. */
+    private suspend fun blockedProfiles(uids: List<String>): List<StudentProfile> = coroutineScope {
+        uids.map { uid ->
+            async {
+                runCatching { db!!.collection(USERS).document(uid).get().await() }
+                    .fold({ it.toProfile() ?: StudentProfile(uid, "Deleted account", friendCode(uid)) }, { unnamed(uid) })
+            }
+        }.awaitAll().sortedBy { it.name.lowercase() }
+    }
+
+    private fun unnamed(uid: String) = StudentProfile(uid, "Blocked student", friendCode(uid))
+
     /** Another student's page: profile, and (when you're friends) their friends and what they share. */
-    suspend fun loadStudent(uid: String): Result<FriendView> = runCatching {
+    suspend fun loadStudent(uid: String): Result<FriendView> = readable {
         val store = db ?: throw AppException(ErrorCode.FRIENDS_NOT_SET_UP)
         requireMe()
-        val user = store.collection(USERS).document(uid).get().await()
+        val user = try {
+            store.collection(USERS).document(uid).get().await()
+        } catch (e: FirebaseFirestoreException) {
+            throw if (e.isRefusal()) AppException(ErrorCode.FRIENDS_STUDENT_HIDDEN) else e
+        }
         val profile = user.toProfile() ?: throw AppException(ErrorCode.FRIENDS_STUDENT_GONE)
         val isFriend = _state.value.isFriend(uid)
-        if (!isFriend) return@runCatching FriendView(profile, false, null, null, emptyList())
+        if (!isFriend) return@readable FriendView(profile, false, null, null, emptyList())
         val shared = store.collection(USERS).document(uid).collection(SHARED)
         FriendView(
             profile = profile,
@@ -407,7 +574,7 @@ class SocialService(
                 data.subjects.subjects,
                 data.attendance.records,
                 data.grades.assessments,
-                _state.map { Triple(it.me?.uid, it.shareAttendance, it.shareGrades) }.distinctUntilChanged(),
+                _state.map { listOf(it.me?.uid, it.shareAttendance, it.shareGrades, it.rulesAccepted) }.distinctUntilChanged(),
             ) { _, _, _, _ -> Unit }
                 .debounce(PUBLISH_DELAY_MS)
                 .collect { publishNow() }
@@ -422,6 +589,7 @@ class SocialService(
         val s = _state.value
         val me = s.me ?: return
         val store = db ?: return
+        if (!s.rulesAccepted) return
         runCatching {
             val subjects = flowFirst(data.subjects.subjects)
             val records = flowFirst(data.attendance.records)
@@ -481,6 +649,7 @@ class SocialService(
                 listOf(
                     mapOf("key" to "share_attendance", "value" to s.shareAttendance.toString()),
                     mapOf("key" to "share_grades", "value" to s.shareGrades.toString()),
+                    mapOf("key" to "rules_accepted", "value" to s.rulesAccepted.toString()),
                 ),
             )
         }
@@ -503,6 +672,12 @@ class SocialService(
 
     private fun fail(e: Throwable) = _state.update { it.copy(busy = false, message = describe(e), isError = true) }
 
+    /** Runs [block]; a failure carries the message to show, code included. */
+    private inline fun <T> readable(block: () -> T): Result<T> =
+        runCatching(block).recoverCatching { e -> throw if (e is CancellationException || e is AppException) e else Exception(describe(e), e) }
+
+    private fun Throwable?.isRefusal() = (this as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+
     /** A message with its code (docs/ERROR_CODES.md); cancelling isn't an error, so it has none. */
     private fun describe(e: Throwable): String = when (e) {
         is GetCredentialCancellationException -> "Sign-in cancelled."
@@ -517,6 +692,7 @@ class SocialService(
         is FirebaseAuthException -> when (e.errorCode) {
             // The second one: the account picked has never been used with Attendo.
             "ERROR_USER_MISMATCH", "ERROR_USER_NOT_FOUND" -> ErrorCode.FRIENDS_WRONG_ACCOUNT.message()
+            ACCOUNT_DISABLED -> ErrorCode.FRIENDS_SUSPENDED.message()
             else -> ErrorCode.FRIENDS_SIGN_IN_FAILED.message(e.message ?: e.errorCode)
         }
         is AppException -> e.message.orEmpty()
@@ -580,13 +756,19 @@ class SocialService(
         const val USERS = "users"
         const val FRIENDS = "friends"
         const val SHARED = "shared"
+        const val BLOCKED = "blocked"
         const val REQUESTS = "requests"
+        const val REPORTS = "reports"
         const val ATTENDANCE = "attendance"
         const val GRADES_DOC = "grades"
         const val MAX_NAME = 40
         const val MAX_SUBJECTS = 20
         const val SEARCH_LIMIT = 20L
         const val PUBLISH_DELAY_MS = 3_000L
+        const val WRITE_TIMEOUT_MS = 8_000L
+
+        /** Firebase's code for an account switched off in the console (docs/REPORTS.md). */
+        const val ACCOUNT_DISABLED = "ERROR_USER_DISABLED"
         const val ACCOUNT_GONE = "You're signed out. This account was deleted or needs a new sign-in."
 
         /** Firestore allows 500 writes per batch. */

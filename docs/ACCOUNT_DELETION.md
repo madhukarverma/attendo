@@ -13,7 +13,8 @@ delete it, and both delete the same things, right away, with no one having to ap
 | Sign-in account (name, email, photo) | Data on the phone: uninstalling Attendo removes it |
 | Profile: name, friend code, programme | Google Drive backup: it's in the student's own Drive, and the web page says how to delete it |
 | Friend list, and the entry in each friend's list | Feedback: it isn't linked to an account |
-| Friend requests, sent and received | |
+| Friend requests, sent and received | Reports sent by or about the student: kept until they've been reviewed, to keep students safe ([`REPORTS.md`](REPORTS.md)) |
+| The list of students they blocked | Their entry in someone else's blocked list: only an account ID, which means nothing once the account is gone |
 | Shared attendance and grades | |
 
 Both ask the student to sign in with Google first, because Firebase only deletes an account that
@@ -48,6 +49,7 @@ Publish again (step 2) whenever something in `firebase/hosting/public/` changes.
 |---|---|
 | `settings 404`, `auth/invalid-api-key` | Step 1: the web app isn't registered or linked |
 | `auth/unauthorized-domain` | Add the page's domain in Authentication › Settings › Authorized domains |
+| This account is suspended | Someone switched it off after a report ([`REPORTS.md`](REPORTS.md)). Delete it by hand, as below |
 | `permission-denied` | Publish the latest `firebase/firestore.rules` |
 
 ## When someone asks by email
@@ -59,7 +61,8 @@ that the message comes from the account's own address, then in the Firebase cons
 2. **Firestore › `users/<UID>/friends`:** for each friend listed, delete `users/<friend>/friends/<UID>`.
 3. **Firestore › `requests`:** delete the ones with that UID in `from` or `to`.
 4. **Firestore › `users/<UID>`:** delete the document. The console deletes what's inside it too.
-5. **Authentication › Users:** delete the account. Do this last, because it has the UID.
+5. **Authentication › Users:** delete the account. Do this last, because it has the UID. If the account is
+   suspended, the same person can sign up again after this.
 
 ## Accounts left behind by older versions
 

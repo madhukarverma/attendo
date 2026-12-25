@@ -10,6 +10,12 @@ rules_version = '2';
 // - Shared attendance / grades are visible to the owner and the owner's friends only; the app
 //   deletes the document when the student turns sharing off (grades are off by default).
 // - Friendships are created only by accepting a pending request, and either side can end them.
+// - Blocking (users/{uid}/blocked) is private to the student who blocks. Someone they blocked can't
+//   open their profile or send them a request. Searches can't be filtered here, so the app leaves
+//   out students who blocked the one searching.
+// - Reports about a student can be sent once per pair of students, but nobody can change or delete
+//   them through the app, and only the sender can see that one exists; the developer reviews them in
+//   the Firebase console (docs/REPORTS.md).
 // - Timestamps must be the server's time, so no field can be stuffed with junk.
 // - Feedback (Settings › Feedback) can be sent without signing in, but nobody can read, change or
 //   delete it through the app; the developer reads it in the Firebase console.
@@ -36,6 +42,16 @@ service cloud.firestore {
 
     function pending(from, to) {
       return exists(/databases/$(database)/documents/requests/$(from + '_' + to));
+    }
+
+    // Has [a] blocked [b]?
+    function blocks(a, b) {
+      return exists(/databases/$(database)/documents/users/$(a)/blocked/$(b));
+    }
+
+    // Request and report ids are two account ids joined by '_'; Google sign-in ids have no '_'.
+    function isPartOf(id) {
+      return signedIn() && request.auth.uid in id.split('_');
     }
 
     function shortText(v, max) {
@@ -78,8 +94,18 @@ service cloud.firestore {
         && now(d.updatedAt);
     }
 
+    function validReport(d) {
+      return d.keys().hasOnly(['reporter', 'reported', 'name', 'reason', 'details', 'createdAt'])
+        && d.reporter == request.auth.uid
+        && d.reported is string && d.reported != d.reporter
+        && shortText(d.name, 40)
+        && d.reason in ['content', 'harassment', 'impersonation', 'spam', 'other']
+        && shortText(d.details, 500)
+        && now(d.createdAt);
+    }
+
     match /users/{uid} {
-      allow get: if signedIn();
+      allow get: if isUser(uid) || (signedIn() && !blocks(uid, request.auth.uid));
       // Search only: at most 20 results per query, so nobody can download the whole student list.
       allow list: if signedIn() && request.query.limit <= 20;
       allow create, update: if isUser(uid) && validProfile(request.resource.data, uid);
@@ -103,6 +129,24 @@ service cloud.firestore {
         allow create, update: if isUser(uid) && doc in ['attendance', 'grades'] && validShared(request.resource.data);
         allow delete: if isUser(uid);
       }
+
+      // Not even the blocked student can see this.
+      match /blocked/{other} {
+        allow read, delete: if isUser(uid);
+        allow create, update: if isUser(uid) && other != uid
+          && request.resource.data.keys().hasOnly(['since'])
+          && now(request.resource.data.since);
+      }
+    }
+
+    match /reports/{id} {
+      // The sender can check whether their report is still waiting for review.
+      allow get: if signedIn() && id.split('_')[0] == request.auth.uid;
+      // One per pair of students, about someone who exists, so a script can't fill the list with junk.
+      allow create: if signedIn() && validReport(request.resource.data)
+        && id == request.auth.uid + '_' + request.resource.data.reported
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.reported));
+      // No list, update or delete: reports are reviewed in the Firebase console.
     }
 
     match /feedback/{id} {
@@ -123,10 +167,12 @@ service cloud.firestore {
         && shortText(request.resource.data.toName, 40)
         && ownCode(request.resource.data.fromCode, request.auth.uid)
         && now(request.resource.data.createdAt)
-        && !areFriends(request.auth.uid, request.resource.data.to);
+        && !areFriends(request.auth.uid, request.resource.data.to)
+        && !blocks(request.resource.data.to, request.auth.uid)
+        && !blocks(request.auth.uid, request.resource.data.to);
       allow update: if false;
-      allow delete: if signedIn()
-        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      // By id, so blocking can remove requests in both directions without knowing if there are any.
+      allow delete: if isPartOf(id);
     }
   }
 }

@@ -63,7 +63,8 @@ can open in Excel or Google Sheets.
 
 ### Stay on track together
 - **Friends.** Sign in with Google, find classmates by name or friend code, and send a request.
-  Friends can see each other's attendance, and grades only if you turn that on.
+  Friends can see each other's attendance, and grades only if you turn that on. You can block or
+  report anyone.
 
 ### Make it yours
 - **Seven themes**, including dark mode and your own colours.
@@ -179,7 +180,7 @@ flowchart LR
     phone -->|"optional: automatic backup"| drive["Your Google Drive<br/>a hidden folder<br/>only Attendo can use"]
     phone -->|"optional: only what you share"| friends["Your friends<br/>attendance, and grades<br/>if you turn that on"]
     phone -->|"when you export"| sheets["Excel or Google Sheets"]
-    phone -->|"only feedback you send"| dev["The developer<br/>your message and rating"]
+    phone -->|"only feedback and reports you send"| dev["The developer<br/>what you wrote"]
 ```
 
 - **No account needed.** Everything works without signing in.
@@ -187,6 +188,8 @@ flowchart LR
   or send feedback. Feedback never includes your attendance, marks or tasks.
 - **You decide what friends see.** Attendance sharing is a switch, and grades are off until you
   turn them on. Turning a switch off deletes the shared copy.
+- **You decide who can reach you.** Block a student and they can't open your page or send you
+  requests. Report a student and the developer looks into it; they aren't told in either case.
 - **Leave any time.** *Delete account* in Friends removes your account and everything you shared.
 - **Your data is yours.** Export it as CSV files whenever you like.
 
@@ -262,7 +265,7 @@ have their own tests in [firebase/test](firebase/test).
 | `:core:data` | Repository interfaces + CSV implementation |
 | `:core:designsystem` | Theme, colours, mascots, shared Compose components |
 | `:core:backup` | Google account backup (Drive app-data folder) |
-| `:core:social` | Friends on Firebase (sign-in, requests, shared attendance/grades) |
+| `:core:social` | Friends on Firebase (sign-in, requests, shared attendance/grades, block and report) |
 | `:feature:*` | One module per screen/feature |
 
 ### Data files

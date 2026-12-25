@@ -1,5 +1,11 @@
 # Current State
 
+## Update 2026-12-25 (v0.40.0)
+Friends has rules to agree to, block and report, which Google Play's user content rules ask for. Tried
+against a local copy of Firebase and drawn on a computer, not seen on a phone. Waiting on the user: publish
+the new Firestore rules and then the deletion page before installing (ISSUE-030), and check the reports regularly (`docs/REPORTS.md`).
+Next in `docs/PUBLISHING_PLAN.md`: the privacy policy.
+
 ## Update 2026-12-25 (v0.39.0)
 Deleting an account now removes the sign-in account too, and the web page Google Play asks for is built
 but not published yet (ISSUE-028). Both were tried against local copies of Firebase, not with real

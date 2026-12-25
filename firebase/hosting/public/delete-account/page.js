@@ -51,6 +51,8 @@ function describe(error) {
       return 'Sign-in was cancelled. Nothing was deleted.';
     case 'auth/popup-blocked':
       return "Your browser blocked Google's sign-in window. Allow pop-ups for this page, then try again.";
+    case 'auth/user-disabled':
+      return 'This account is suspended, so it has to be deleted by email. See "Can\'t sign in?" below.';
     case 'auth/network-request-failed':
     case 'unavailable':
       return 'No connection to the server. Check your internet connection, then try again.';

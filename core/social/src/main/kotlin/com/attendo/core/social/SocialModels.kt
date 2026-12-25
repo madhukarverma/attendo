@@ -49,15 +49,20 @@ data class SocialState(
     val me: StudentProfile? = null,
     val shareAttendance: Boolean = true,
     val shareGrades: Boolean = false,
+    /** Agreed to the Friends rules. Until then nothing new is shared and the rest of Friends is hidden. */
+    val rulesAccepted: Boolean = false,
     val friends: List<StudentProfile> = emptyList(),
     val incoming: List<FriendRequest> = emptyList(),
     val outgoing: List<FriendRequest> = emptyList(),
+    /** Students I blocked, with their current names. Nobody else can see this list. */
+    val blocked: List<StudentProfile> = emptyList(),
     val busy: Boolean = false,
     val message: String? = null,
     val isError: Boolean = false,
 ) {
     fun isFriend(uid: String) = friends.any { it.uid == uid }
     fun requestedTo(uid: String) = outgoing.any { it.to == uid }
+    fun isBlocked(uid: String) = blocked.any { it.uid == uid }
     fun requestFrom(uid: String) = incoming.firstOrNull { it.from == uid }
 }
 

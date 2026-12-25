@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +54,8 @@ private val Updated = DateTimeFormatter.ofPattern("d MMM, H:mm")
 
 /**
  * Another student's page. Friends see each other's friend list and whatever the other has chosen
- * to share; for anyone else it shows the name, code and the friend-request action.
+ * to share; for anyone else it shows the name, code and the friend-request action. Any student can
+ * be blocked or reported here.
  */
 @Composable
 fun StudentScreen(social: SocialService, uid: String, onOpenStudent: (String) -> Unit, onClose: () -> Unit) {
@@ -63,7 +65,10 @@ fun StudentScreen(social: SocialService, uid: String, onOpenStudent: (String) ->
     var view by remember { mutableStateOf<FriendView?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmUnfriend by remember { mutableStateOf(false) }
+    var confirmBlock by rememberSaveable { mutableStateOf(false) }
+    var reporting by rememberSaveable { mutableStateOf(false) }
     val isFriend = state.isFriend(uid)
+    val isBlocked = state.isBlocked(uid)
 
     // Reload when friendship changes (e.g. a request was just accepted).
     LaunchedEffect(uid, isFriend) {
@@ -103,6 +108,7 @@ fun StudentScreen(social: SocialService, uid: String, onOpenStudent: (String) ->
                             val incoming = state.requestFrom(uid)
                             when {
                                 uid == state.me?.uid -> Text("You", style = MaterialTheme.typography.labelLarge, color = AttendoColors.Green)
+                                isBlocked -> SmallPill("Unblock", primary = false, enabled = !state.busy) { social.unblock(v.profile) }
                                 isFriend -> TextButton(onClick = { if (confirmUnfriend) social.unfriend(v.profile) else confirmUnfriend = true }) {
                                     Text(if (confirmUnfriend) "Tap again to unfriend" else "Unfriend", color = AttendoColors.Pink)
                                 }
@@ -112,7 +118,16 @@ fun StudentScreen(social: SocialService, uid: String, onOpenStudent: (String) ->
                             }
                         }
                     }
-                    if (!v.isFriend) {
+                    if (isBlocked) {
+                        item {
+                            Card {
+                                Muted(
+                                    "You blocked ${v.profile.name.substringBefore(' ')}. They can't open your page or send " +
+                                        "you requests, and they aren't told.",
+                                )
+                            }
+                        }
+                    } else if (!v.isFriend) {
                         item {
                             Card {
                                 Muted("Become friends to see ${v.profile.name.substringBefore(' ')}'s friends and attendance.")
@@ -125,9 +140,10 @@ fun StudentScreen(social: SocialService, uid: String, onOpenStudent: (String) ->
                             item { Section("Grades") }
                             item { GradesCard(grades) }
                         }
-                        item { Section("Friends (${v.friends.size})") }
-                        if (v.friends.isEmpty()) item { Muted("No friends yet.") }
-                        items(v.friends, key = { it.uid }) { friend ->
+                        val friends = v.friends.filterNot { state.isBlocked(it.uid) }
+                        item { Section("Friends (${friends.size})") }
+                        if (friends.isEmpty()) item { Muted("No friends yet.") }
+                        items(friends, key = { it.uid }) { friend ->
                             StudentRow(friend, onClick = { onOpenStudent(friend.uid) }) {
                                 if (state.isFriend(friend.uid)) {
                                     Text("Friends", style = MaterialTheme.typography.labelLarge, color = AttendoColors.Green)
@@ -141,10 +157,23 @@ fun StudentScreen(social: SocialService, uid: String, onOpenStudent: (String) ->
                 state.message?.takeIf { state.isError }?.let { msg ->
                     item { Text(msg, style = MaterialTheme.typography.labelSmall, color = AttendoColors.Pink) }
                 }
+                if (v != null && uid != state.me?.uid) {
+                    item {
+                        SafetyActions(
+                            onBlock = { confirmBlock = true }.takeIf { !isBlocked },
+                            onReport = { reporting = true },
+                            enabled = !state.busy,
+                        )
+                    }
+                }
                 item { Spacer(Modifier.height(Space.XL)) }
             }
         }
     }
+
+    val student = view?.profile ?: return
+    if (confirmBlock) BlockDialog(student, onBlock = { social.block(student) }) { confirmBlock = false }
+    if (reporting) ReportDialog(student, canBlock = !isBlocked, send = social::report) { reporting = false }
 }
 
 @Composable

@@ -35,6 +35,15 @@
   ways of deleting with a spare Google account (`docs/ACCOUNT_DELETION.md`). Only the account owner can.
 - ISSUE-029 — Opened without a connection, Friends shows only a spinner until there is one: it waits for
   the profile to refresh before it counts as loaded (`SocialService.init`).
+- ISSUE-030 — Publish the v0.40.0 Firestore rules, then the account deletion page again, before installing
+  v0.40.0 (`docs/REPORTS.md`, last section). In another order Friends shows FR-405 and deleting an account
+  fails, in the app and on the page. These rules also cover ISSUE-025 and the rules part of ISSUE-024.
+- ISSUE-031 — Signing out of Friends while something is still being shared (for example without a
+  connection) holds up the next sign-in: nothing is shared and Delete account keeps saying "Deleting your
+  account…" until the app restarts. `publishLocked` in `SocialService` waits for a write that never
+  finishes, and keeps `publishLock`. Older than v0.40.0; seen against the local Firebase.
+- ISSUE-032 — Alert the developer when a report arrives. Today someone has to look in the console. Needs
+  Firebase's paid plan (Cloud Functions) or a scheduled script.
 - ISSUE-025 — Publish the v0.35.0 Firestore rules (adds `feedback`); until then feedback fails with FB-505.
 - ISSUE-026 — "Fewer cards, more room" beyond Settings: Home, Classes and the subject page still
   stack many cards. Needs screenshots to judge; do it with the next visual pass (DEC-024).
